@@ -1,6 +1,7 @@
 import type { EventDoc, VenuePlan } from '../types/event'
 import { rectLatLngs } from './geometry'
 import { LINE_KINDS, linePath } from './siteLines'
+import { arrowHead, metresPerPx, zoneCount } from './siteZones'
 import { tileSource, tileUrl } from './tiles'
 
 const TILE = 256
@@ -132,11 +133,17 @@ export const snapshotSite = async (d: EventDoc, maxW = 1800, maxH = 1200, aerial
     ctx.strokeStyle = l.color
     ctx.stroke()
     ctx.setLineDash([])
+    const head = l.kind === 'arrow' ? arrowHead(l.points, 24 * metresPerPx(l.points[0][0], z)) : null
+    if (head) {
+      path(head)
+      ctx.fillStyle = l.color
+      ctx.fill()
+    }
   }
   for (const it of d.site.items) {
     path(rectLatLngs(it.lat, it.lng, it.w, it.h, it.rotation))
     ctx.fillStyle = it.color
-    ctx.globalAlpha = 0.8
+    ctx.globalAlpha = it.kind === 'note' ? 0.3 : 0.8
     ctx.fill()
     ctx.globalAlpha = 1
     ctx.lineWidth = 1.5
@@ -151,7 +158,16 @@ export const snapshotSite = async (d: EventDoc, maxW = 1800, maxH = 1200, aerial
     const la = zn.points.reduce((s, p) => s + p[0], 0) / zn.points.length
     const ln = zn.points.reduce((s, p) => s + p[1], 0) / zn.points.length
     const [x, y] = toPx(la, ln)
-    if (!d.site.items.length) label(zn.name, x, y)
+    const n = zoneCount(zn)
+    if (n) label(`${zn.name} · ${n}`, x, y)
+    else if (!d.site.items.length) label(zn.name, x, y)
+  }
+  for (const l of d.site.lines ?? []) {
+    if (l.kind !== 'arrow' || l.label === LINE_KINDS.arrow.label || l.points.length < 2) continue
+    const mid = l.points[Math.floor((l.points.length - 1) / 2)]
+    const nxt = l.points[Math.floor((l.points.length - 1) / 2) + 1] ?? mid
+    const [x, y] = toPx((mid[0] + nxt[0]) / 2, (mid[1] + nxt[1]) / 2)
+    label(l.label, x, y)
   }
 
   let png: string

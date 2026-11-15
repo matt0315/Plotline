@@ -4,7 +4,7 @@ export interface SiteAssetDef {
   key: string
   kind: SiteKind
   name: string
-  group: 'Structures' | 'Food & drink' | 'Facilities' | 'Safety' | 'Access'
+  group: 'Structures' | 'Food & drink' | 'Facilities' | 'Safety' | 'Access' | 'Notes'
   w: number
   h: number
   color: string
@@ -37,9 +37,13 @@ export const SITE_ASSETS: SiteAssetDef[] = [
   { key: 'entrance', kind: 'entrance', name: 'Entrance / gate', group: 'Access', w: 8, h: 2, color: '#22c55e' },
   { key: 'parking', kind: 'parking', name: 'Parking area', group: 'Access', w: 40, h: 25, color: '#94a3b8' },
   { key: 'custom', kind: 'custom', name: 'Custom box', group: 'Access', w: 5, h: 5, color: '#ec4899' },
+
+  { key: 'stall-3x3', kind: 'custom', name: 'Market stall 3×3m', group: 'Food & drink', w: 3, h: 3, color: '#f472b6' },
+  { key: 'stall-6x3', kind: 'custom', name: 'Market stall 6×3m', group: 'Food & drink', w: 6, h: 3, color: '#f472b6' },
+  { key: 'note', kind: 'note', name: 'Text note', group: 'Notes', w: 8, h: 3, color: '#fde047' },
 ]
 
-export const SITE_GROUPS = ['Structures', 'Food & drink', 'Facilities', 'Safety', 'Access'] as const
+export const SITE_GROUPS = ['Structures', 'Food & drink', 'Facilities', 'Safety', 'Access', 'Notes'] as const
 
 export const SITE_KIND_LABEL: Record<SiteKind, string> = {
   stage: 'Stage',
@@ -58,6 +62,7 @@ export const SITE_KIND_LABEL: Record<SiteKind, string> = {
   bins: 'Waste',
   water: 'Water',
   custom: 'Custom',
+  note: 'Note',
 }
 
 export const ZONE_COLORS = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899']

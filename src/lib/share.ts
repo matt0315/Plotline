@@ -74,6 +74,63 @@ export const deletePack = (eventId: string, token: string) => api(`${packsUrl(ev
 
 export const packUrl = (token: string) => `${location.origin}/?s=${token}`
 
+/* ---------- Comments and link opens ---------- */
+
+export interface Comment {
+  id: string
+  author: string
+  body: string
+  /** The tab they were on when they wrote it. */
+  tab: string
+  parent: string | null
+  fromOwner: boolean
+  resolved: boolean
+  /** UTC, "YYYY-MM-DD HH:MM:SS". */
+  at: string
+  /** Organiser's view only: which link it came through, and whether they've seen it. */
+  link?: string
+  seen?: boolean
+}
+
+const commentsUrl = (eventId: string) => `/api/events/${encodeURIComponent(eventId)}/comments`
+const sharedCommentsUrl = (token: string) => `/api/shared/${encodeURIComponent(token)}/comments`
+
+export const listComments = (eventId: string) => api<Comment[]>(commentsUrl(eventId))
+export const replyToComment = (eventId: string, parent: string, body: string) => api(commentsUrl(eventId), { method: 'POST', json: { parent, body } })
+export const resolveComment = (eventId: string, id: string, resolved: boolean) => api(commentsUrl(eventId), { method: 'POST', json: { resolve: id, resolved } })
+export const markCommentsSeen = (eventId: string) => api(commentsUrl(eventId), { method: 'POST', json: { seen: true } })
+export const deleteComment = (eventId: string, id: string) => api(`${commentsUrl(eventId)}/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export const listSharedComments = (token: string) => api<Comment[]>(sharedCommentsUrl(token))
+export const postSharedComment = (token: string, c: { author: string; body: string; tab: string; parent?: string }) => {
+  track('comment')
+  return api(sharedCommentsUrl(token), { method: 'POST', json: c })
+}
+
+export interface LinkViews {
+  token: string
+  views: number
+  /** UTC, "YYYY-MM-DD HH:MM:SS". */
+  last: string | null
+}
+
+export const listViews = (eventId: string) => api<LinkViews[]>(`/api/events/${encodeURIComponent(eventId)}/views`).catch(() => [] as LinkViews[])
+
+const utc = (at: string) => new Date(at.replace(' ', 'T') + 'Z')
+
+/** "just now", "3 hours ago", "12 Jun" */
+export const ago = (at: string) => {
+  const mins = Math.round((Date.now() - utc(at).getTime()) / 60000)
+  if (mins < 2) return 'just now'
+  if (mins < 60) return `${mins} minutes ago`
+  if (mins < 60 * 36) return `${Math.round(mins / 60)} hour${Math.round(mins / 60) === 1 ? '' : 's'} ago`
+  if (mins < 60 * 24 * 14) return `${Math.round(mins / 1440)} days ago`
+  return utc(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+}
+
+/** "Opened 4 times, most recently 2 hours ago", or "Not opened yet". */
+export const viewsLabel = (v?: LinkViews) => (v?.views ? `Opened ${v.views === 1 ? 'once' : `${v.views} times`}${v.last ? `, ${v.views === 1 ? '' : 'most recently '}${ago(v.last)}` : ''}` : 'Not opened yet')
+
 /** Crew filling a form from a share link — no account. */
 export const submitSharedResponse = (token: string, formId: string, response: DocResponse) =>
   api(`/api/shared/${encodeURIComponent(token)}/responses`, { method: 'POST', json: { formId, response } })

@@ -18,6 +18,9 @@ const EVENTS = new Set([
   'share_created',
   'pack_saved',
   'pack_view',
+  'visitor_view',
+  'comment',
+  'export_csv',
   'signin_start',
   'upgrade_click',
 ])

@@ -23,6 +23,7 @@ interface UIState {
   tablePlanOpen: boolean
   shareOpen: boolean
   feedbackOpen: boolean
+  commentsOpen: boolean
   /** An id to scroll to / highlight after a jump (e.g. run sheet row → supplier). */
   focusId: string | null
   /** Set when viewing a cloud share link — lets crew submit forms without an account. */
@@ -45,6 +46,7 @@ export const useUI = create<UIState>((set) => ({
   tablePlanOpen: false,
   shareOpen: false,
   feedbackOpen: false,
+  commentsOpen: false,
   focusId: null,
   shareToken: null,
   pack: null,

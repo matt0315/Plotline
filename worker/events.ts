@@ -2,6 +2,7 @@ import type { EventDoc, Pack } from '../src/types/event'
 import { type AppEnv, HttpError, json, randomToken, readJson, requirePro, requireUser } from './lib'
 import { packByToken } from './packs'
 import { packDoc } from '../src/lib/packs'
+import { countView } from './comments'
 
 const docKey = (owner: string, id: string) => `events/${owner}/${id}.json`
 const ID = /^[\w-]{3,64}$/
@@ -70,6 +71,8 @@ export const deleteEvent = async (req: Request, env: AppEnv, id: string) => {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM form_responses WHERE event_id = ?').bind(id),
     env.DB.prepare('DELETE FROM packs WHERE event_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM comments WHERE event_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM link_views WHERE event_id = ?').bind(id),
     env.DB.prepare('DELETE FROM events WHERE id = ?').bind(id),
   ])
   return json({ ok: true })
@@ -112,8 +115,9 @@ const byToken = async (env: AppEnv, token: string) => {
 }
 
 /** Anyone with the link: the event, plus metadata for its venue drawing (and which pack it is). */
-export const getShared = async (_req: Request, env: AppEnv, token: string) => {
-  const { doc, pack } = await byToken(env, token)
+export const getShared = async (req: Request, env: AppEnv, token: string) => {
+  const { doc, pack, row: ev } = await byToken(env, token)
+  await countView(req, env, token, ev.id, ev.owner).catch(() => {})
   const row = (id?: string) => (id ? env.DB.prepare('SELECT * FROM venue_plans WHERE id = ?').bind(id).first() : null)
   const plan = await row(doc.layout?.basePlan?.planId)
   const aerial = await row(doc.site?.overlay?.planId)

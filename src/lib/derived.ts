@@ -7,6 +7,7 @@ import { toMinutes } from './time'
 import { crewCost, dayRole, doubleBookings, eventLength, openPositions } from './roster'
 import { SITE_KIND_LABEL } from '../data/siteAssets'
 import { lineLoad } from './siteLines'
+import { siteCapacity } from './siteZones'
 import { clearanceIssues, isSeating, seatsLocal } from './geometry'
 
 /* ---------- Budget ---------- */
@@ -143,7 +144,7 @@ export const runSheet = (d: EventDoc): RunRow[] => {
 export const loadList = (d: EventDoc): [string, number][] => {
   const rows: [string, number][] = kitRows(d).map((r) => [r.label, r.qty])
   const site = new Map<string, number>()
-  for (const s of d.site.items) site.set(`${SITE_KIND_LABEL[s.kind]} (site)`, (site.get(`${SITE_KIND_LABEL[s.kind]} (site)`) ?? 0) + 1)
+  for (const s of d.site.items.filter((i) => i.kind !== 'note')) site.set(`${SITE_KIND_LABEL[s.kind]} (site)`, (site.get(`${SITE_KIND_LABEL[s.kind]} (site)`) ?? 0) + 1)
   return [...rows, ...site.entries(), ...lineLoad(d)].sort((a, b) => b[1] - a[1])
 }
 
@@ -158,6 +159,8 @@ export const nextSteps = (d: EventDoc): { text: string; tab: Tab }[] => {
   else if (st.unseated > 0) out.push({ text: `${st.unseated} attending guest${st.unseated === 1 ? '' : 's'} not seated yet`, tab: 'layout' })
   // Festivals are standing crowds — seat counts don't apply.
   if (d.type !== 'festival' && st.capacity < d.guestCount) out.push({ text: `Seats for ${st.capacity} but expecting ${d.guestCount}`, tab: 'layout' })
+  const crowd = siteCapacity(d)
+  if (crowd > 0 && crowd < d.guestCount) out.push({ text: `Site zones hold ${crowd.toLocaleString()} but expecting ${d.guestCount.toLocaleString()}`, tab: 'site' })
   const issues = clearanceIssues(d.layout.items)
   if (issues.length) out.push({ text: `${issues.length} spacing issue${issues.length === 1 ? '' : 's'} on the floor plan`, tab: 'layout' })
   for (const z of egressIssues(d)) out.push({ text: `${z.name}: ${z.short}`, tab: 'layout' })

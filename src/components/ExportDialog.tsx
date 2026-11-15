@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Download, Loader2, FileJson, Crown, Armchair, ArrowRight } from 'lucide-react'
+import { Download, Loader2, FileJson, Crown, Armchair, ArrowRight, Sheet } from 'lucide-react'
 import { useEvent } from '../store/event'
 import { useUI } from '../store/ui'
 import { useAccount } from '../store/account'
 import { exportPack, SECTION_LABELS, type Section } from '../lib/pdf'
 import { exportJson } from '../lib/share'
+import { exportLoadCsv } from '../lib/loadCsv'
 import { Button, Modal, toast } from './ui'
 import { startCheckout } from './Account'
 
@@ -86,6 +87,14 @@ export default function ExportDialog() {
           <ArrowRight size={14} className="text-slate-400" />
         </button>
       )}
+      <button onClick={() => exportLoadCsv(d)} className="mt-2 flex w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm hover:bg-slate-50">
+        <Sheet size={16} className="text-brand-600" />
+        <span className="flex-1">
+          <span className="font-medium">Load list as a spreadsheet</span>
+          <span className="block text-xs text-slate-500">Every item and quantity as a CSV file, for Excel, Sheets or your hire company’s order form</span>
+        </span>
+        <Download size={14} className="text-slate-400" />
+      </button>
       {!isPro && (
         <button onClick={startCheckout} className="mt-4 flex w-full items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-left text-xs text-brand-800">
           <Crown size={14} /> Free exports carry a small watermark. Upgrade to remove it.

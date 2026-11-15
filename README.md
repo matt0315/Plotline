@@ -32,6 +32,9 @@ Built as a faster, simpler competitor to GoodEvent. GoodEvent sells seven separa
 - **Venue drawings.** Import DXF, DWG, PDF or a photo and design on top of it. DXF units are read from the file. PDFs can use their printed scale (1:100, etc.). For anything else, draw along one known wall to set the scale.
 - **Venue library.** Plans are private by default. A venue can publish its plan so organisers can find it and plan on it.
 - **Site map.** Real satellite imagery. Assets are placed at true size. Draw zones to get area and perimeter, and measure distances.
+  - **Capacity by area:** say what a zone is for (standing crowd, seated, picnic, queue, camping, parking) and it shows how many people, pitches or cars it holds. What's next warns when crowd areas hold fewer than you expect.
+  - **Rows, notes and arrows:** repeat a stall or toilet block in a numbered row, add notes to any item, drop text notes, and draw flow arrows.
+  - **Whose spot:** link an item to a supplier and their pack shows where they set up.
 - **Guests.** Paste a list or import a CSV (columns are detected automatically). Track RSVPs, groups, dietary needs and plus-ones. Seat guests by dragging, or auto-seat by group.
 - **Table plan designer.** Print a guest-facing seating plan with a live preview:
   - Layouts: "find your seat" A–Z board, by table, table cards (one or two per page), or a caterer sheet with dietary needs.
@@ -46,7 +49,11 @@ Built as a faster, simpler competitor to GoodEvent. GoodEvent sells seven separa
   - Suggested rosters come with every event type. Unfilled positions and double-booked people are flagged.
   - Event-day shifts appear on the run sheet, other days get their own section, and suppliers show the shifts they're rostered on.
   - Your team's hours × rates go into the budget, and the roster PDF lists every day.
-- **Export event pack.** One PDF with the cover, floor plan (vector), site map, seating chart, place cards, guest list, run sheet, suppliers, crew, budget and load list.
+- **Export event pack.** One PDF with the cover, floor plan (vector), site map, seating chart, place cards, guest list, run sheet, suppliers, crew, budget and load list. The load list also exports as a spreadsheet (CSV).
+- **Sharing (Pro).** A live read-only link for the whole plan, and a pack for each supplier, crew team or person with only their part.
+  - **Comments:** anyone with a link can comment without an account. Comments land in the organiser's inbox (the speech bubble in the top bar), who can reply and mark them done. Each link only sees its own comments.
+  - **Link opens:** each link shows how often and how recently it's been opened (the organiser's own visits aren't counted).
+  - **Visitor page:** a public page with the map and what's on, with a QR code and an embed snippet. The Worker strips guests, suppliers, crew, money, forms, notes and cable runs before it's sent.
 - **Feedback button.** It's in the top bar on every screen, so anyone (no account needed) can say what they need. Submissions are saved to D1 with which screen they were on and their event type, never their event data. Read them with `npm run feedback`.
 - **Also:** ⌘K command palette, undo/redo (drags count as one step), autosave, works on phones.
 

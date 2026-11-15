@@ -162,6 +162,7 @@ export type SiteKind =
   | 'bins'
   | 'water'
   | 'custom'
+  | 'note'
 
 /** A thing on the satellite site map. Real-world size in metres. */
 export interface SiteItem {
@@ -174,13 +175,23 @@ export interface SiteItem {
   rotation: number
   label: string
   color: string
+  /** Anything the team should know about it: power needed, who's bringing it, access times. */
+  notes?: string
+  /** The supplier whose spot this is (a stall, a food truck, a bar). Their pack points them to it. */
+  supplierId?: ID
 }
+
+/** What an area is for, which sets how many people, pitches or cars it holds. */
+export type ZoneUse = 'crowd' | 'seated' | 'picnic' | 'queue' | 'camping' | 'parking'
 
 export interface Zone {
   id: ID
   name: string
   color: string
   points: [number, number][]
+  use?: ZoneUse
+  /** Square metres allowed per person, pitch or car. Missing = the usual figure for that use. */
+  each?: number
 }
 
 export interface Measure {
@@ -188,9 +199,9 @@ export interface Measure {
   points: [number, number][]
 }
 
-export type SiteLineKind = 'fence' | 'barrier' | 'route' | 'cable'
+export type SiteLineKind = 'fence' | 'barrier' | 'route' | 'cable' | 'arrow'
 
-/** Something drawn along a path: temporary fencing, crowd barriers, a course route or a cable run. */
+/** Something drawn along a path: temporary fencing, crowd barriers, a course route, a cable run or an arrow. */
 export interface SiteLine {
   id: ID
   kind: SiteLineKind
@@ -446,10 +457,10 @@ export const SCHEMA_VERSION = 1
 
 /* ---------- Packs: a live link for one audience ---------- */
 
-/** Who a pack is for: one supplier, a crew team (a roster section), or one crew member. */
+/** Who a pack is for: one supplier, a crew team (a roster section), one crew member, or the public (the visitor page). */
 export interface PackAudience {
-  kind: 'supplier' | 'team' | 'crew'
-  /** Supplier or crew id; for a team, the roster section name. */
+  kind: 'supplier' | 'team' | 'crew' | 'public'
+  /** Supplier or crew id; for a team, the roster section name; 'visitors' for the public page. */
   id: string
   label: string
 }

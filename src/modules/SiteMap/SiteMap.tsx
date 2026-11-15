@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { MousePointer2, Pentagon, Ruler, Plus, X, Crosshair, Trash2, RotateCw, Copy, FileDown, Search, Spline, Route, ImagePlus, ListTree, Fence } from 'lucide-react'
-import type { SiteItem, SiteLine, SiteLineKind, Zone } from '../../types/event'
+import { MousePointer2, Pentagon, Ruler, Plus, X, Crosshair, Trash2, RotateCw, Copy, FileDown, Search, Spline, Route, ImagePlus, ListTree, Fence, Rows3 } from 'lucide-react'
+import type { SiteItem, SiteLine, SiteLineKind, Zone, ZoneUse } from '../../types/event'
 import { useEvent, update, doc as getDoc } from '../../store/event'
+import { useUI } from '../../store/ui'
 import { SITE_ASSETS, SITE_GROUPS, ZONE_COLORS, type SiteAssetDef } from '../../data/siteAssets'
 import { areaM2, fmtArea, fmtM, fmtFt, pathLengthM, rectLatLngs } from '../../lib/geometry'
 import { tileSource } from '../../lib/tiles'
@@ -12,6 +13,7 @@ import { VenueSearch } from '../../components/VenueSearch'
 import { Button, IconButton, NumberCell, toast } from '../../components/ui'
 import { LINE_KINDS, linePath, lineSummary, siteLegend } from '../../lib/siteLines'
 import { parseGpx } from '../../lib/gpx'
+import { ZONE_USES, arrowHead, metresPerPx, rowFirstLabel, rowOf, siteCapacity, zoneCapacity, zoneCount } from '../../lib/siteZones'
 import { usePlan } from '../../store/plans'
 import { addAerial, overlayBounds } from './aerial'
 
@@ -20,6 +22,8 @@ type Shape = L.Polyline | L.Polygon
 type Sel = { kind: 'item' | 'zone' | 'line' | 'overlay'; id: string } | null
 
 const LABEL_ZOOM = 18
+// Notes are there to be read, so they show from further out.
+const NOTE_ZOOM = 16
 
 const makeAsset = (a: SiteAssetDef, lat: number, lng: number): SiteItem => ({ id: uid('x'), kind: a.kind, lat, lng, w: a.w, h: a.h, rotation: 0, label: a.name, color: a.color })
 
@@ -44,6 +48,8 @@ export default function SiteMap() {
   const [zoom, setZoom] = useState(d.venue.zoom || 17)
   const [panel, setPanel] = useState<'library' | null>(() => (window.innerWidth >= 1024 ? 'library' : null))
   const [findOpen, setFindOpen] = useState(false)
+  const [row, setRow] = useState({ count: 6, gap: 0 })
+  const focusId = useUI((s) => s.focusId)
   const src = tileSource()
 
   useEffect(() => {
@@ -98,22 +104,24 @@ export default function SiteMap() {
     const seen = new Set<string>()
     const showLabels = zoom >= LABEL_ZOOM
 
-    const upsert = (id: string, latlngs: [number, number][], style: L.PathOptions, label: string, onDown: (e: L.LeafletMouseEvent) => void, line = false) => {
+    const upsert = (id: string, latlngs: [number, number][], style: L.PathOptions, label: string, onDown: (e: L.LeafletMouseEvent) => void, line = false, show = showLabels) => {
       seen.add(id)
       let poly: Shape | undefined = layers.current.get(id)
       if (poly && (poly instanceof L.Polygon) === line) (poly.remove(), layers.current.delete(id), (poly = undefined))
       if (!poly) {
         poly = line ? L.polyline(latlngs, style).addTo(m) : L.polygon(latlngs, style).addTo(m)
         poly.on('mousedown', onDown)
-        poly.bindTooltip(label, { permanent: true, direction: 'center', className: 'site-label' })
         layers.current.set(id, poly)
       } else {
         poly.setLatLngs(latlngs)
         poly.setStyle(style)
-        poly.setTooltipContent(label)
       }
-      const tt = poly.getTooltip()
-      if (tt) (showLabels ? poly.openTooltip() : poly.closeTooltip())
+      // An arrowhead has nothing to say; everything else carries its name.
+      if (!label) return void poly.unbindTooltip()
+      if (poly.getTooltip()) poly.setTooltipContent(label)
+      else poly.bindTooltip(label, { permanent: true, direction: 'center', className: 'site-label' })
+      if (show) poly.openTooltip()
+      else poly.closeTooltip()
     }
 
     for (const z of d.site.zones) {
@@ -122,7 +130,7 @@ export default function SiteMap() {
         z.id,
         z.points,
         { color: z.color, weight: selected ? 4 : 2, dashArray: '8 6', fillColor: z.color, fillOpacity: 0.12 },
-        `${z.name} · ${Math.round(areaM2(z.points)).toLocaleString()} m²`,
+        `${z.name} · ${zoneCount(z) || `${Math.round(areaM2(z.points)).toLocaleString()} m²`}`,
         (e) => {
           if (toolRef.current !== 'select') return
           L.DomEvent.stopPropagation(e)
@@ -132,12 +140,15 @@ export default function SiteMap() {
     }
     for (const it of d.site.items) {
       const selected = sel?.kind === 'item' && sel.id === it.id
+      const note = it.kind === 'note'
       upsert(
         it.id,
         rectLatLngs(it.lat, it.lng, it.w, it.h, it.rotation),
-        { color: selected ? '#4f46e5' : '#fff', weight: selected ? 3 : 1, fillColor: it.color, fillOpacity: 0.7 },
+        { color: selected ? '#4f46e5' : '#fff', weight: selected ? 3 : 1, fillColor: it.color, fillOpacity: note ? 0.25 : 0.7, dashArray: note && !selected ? '3 4' : undefined },
         it.label,
         (e) => startDrag(e, it.id),
+        false,
+        note ? zoom >= NOTE_ZOOM : showLabels,
       )
     }
     for (const l of d.site.lines) {
@@ -147,7 +158,7 @@ export default function SiteMap() {
         l.id,
         linePath(l),
         { color: l.color, weight: selected ? k.weight + 3 : k.weight, dashArray: k.dash || undefined, lineCap: l.kind === 'cable' ? 'round' : 'butt', opacity: 0.95 },
-        `${l.label} · ${lineSummary(l)}`,
+        l.kind === 'arrow' ? (l.label === k.label ? '' : l.label) : `${l.label} · ${lineSummary(l)}`,
         (e) => {
           if (toolRef.current !== 'select') return
           L.DomEvent.stopPropagation(e)
@@ -155,12 +166,28 @@ export default function SiteMap() {
         },
         true,
       )
+      // About 20 px on screen at any zoom.
+      const head = l.kind === 'arrow' ? arrowHead(l.points, 20 * metresPerPx(l.points[0][0], zoom)) : null
+      if (head)
+        upsert(`${l.id}:head`, head, { color: l.color, weight: 1, fillColor: l.color, fillOpacity: 1 }, '', (e) => {
+          if (toolRef.current !== 'select') return
+          L.DomEvent.stopPropagation(e)
+          setSel({ kind: 'line', id: l.id })
+        })
     }
     for (const [id, layer] of layers.current) if (!seen.has(id)) (layer.remove(), layers.current.delete(id))
     // Items above zones.
     for (const it of d.site.items) layers.current.get(it.id)?.bringToFront()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.site.items, d.site.zones, d.site.lines, sel, zoom])
+
+  // Jumped here to see one thing ("your spot" in a pack): select it and bring it into view.
+  useEffect(() => {
+    const it = focusId ? getDoc().site.items.find((x) => x.id === focusId) : undefined
+    if (!it || !map.current) return
+    setSel({ kind: 'item', id: it.id })
+    map.current.setView([it.lat, it.lng], Math.max(map.current.getZoom(), 19))
+  }, [focusId])
 
   /* ---------- Your own aerial photo ---------- */
   const ov = d.site.overlay
@@ -571,6 +598,74 @@ export default function SiteMap() {
                   <span className="w-8 text-right tabular-nums">{item.rotation}°</span>
                 </label>
                 <p className="text-xs text-slate-500">{fmtArea(item.w * item.h)}</p>
+                {item.kind !== 'note' && d.suppliers.length > 0 && !readOnly && (
+                  <label className="block text-xs text-slate-500">
+                    Whose spot is this?
+                    <select
+                      className="input mt-1 text-sm"
+                      value={item.supplierId ?? ''}
+                      onChange={(e) =>
+                        editItem((x) => {
+                          const sup = d.suppliers.find((y) => y.id === e.target.value)
+                          x.supplierId = sup?.id
+                          // Name the spot after them, unless it's already been given a name of its own.
+                          if (sup && SITE_ASSETS.some((a) => a.name === x.label)) x.label = sup.name || sup.category
+                        }, 'sup')
+                      }
+                    >
+                      <option value="">Nobody in particular</option>
+                      {d.suppliers
+                        .filter((x) => x.status !== 'declined')
+                        .map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.name || x.category}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+                {readOnly ? (
+                  item.notes && <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-xs whitespace-pre-wrap text-amber-900">{item.notes}</p>
+                ) : (
+                  <textarea
+                    className="input text-xs"
+                    rows={2}
+                    placeholder={item.kind === 'note' ? 'More detail (optional)' : 'Notes: power, access times, who’s bringing it…'}
+                    value={item.notes ?? ''}
+                    onChange={(e) => editItem((x) => void (x.notes = e.target.value || undefined), 'notes')}
+                  />
+                )}
+                {item.kind !== 'note' && !readOnly && (
+                  <div className="flex items-center gap-1.5 rounded-lg bg-slate-50 p-1.5 text-xs text-slate-500">
+                    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+                      <Rows3 size={14} /> Row of
+                    </span>
+                    <div className="input w-11 p-0">
+                      <NumberCell value={row.count} format={(n) => String(Math.round(n))} onChange={(n) => setRow((r) => ({ ...r, count: Math.max(2, Math.min(60, Math.round(n))) }))} />
+                    </div>
+                    gap
+                    <div className="input w-14 p-0">
+                      <NumberCell value={row.gap} format={(n) => n.toFixed(1)} onChange={(n) => setRow((r) => ({ ...r, gap: Math.max(0, Math.min(50, n)) }))} />
+                    </div>
+                    m
+                    <Button
+                      size="sm"
+                      className="ml-auto"
+                      title="Repeat this in a straight row, side by side"
+                      onClick={() => {
+                        const copies = rowOf(item, row.count, row.gap, () => uid('x'))
+                        update((dd) => {
+                          const x = dd.site.items.find((y) => y.id === item.id)
+                          if (x) x.label = rowFirstLabel(x.label)
+                          dd.site.items.push(...copies)
+                        })
+                        toast(`Row of ${row.count} · ${fmtM(row.count * item.w + (row.count - 1) * row.gap)} long`)
+                      }}
+                    >
+                      Make
+                    </Button>
+                  </div>
+                )}
                 <div className="flex gap-1">
                   <Button size="sm" onClick={() => editItem((x) => void (x.rotation = (x.rotation + 90) % 360), 'rot90')}>
                     <RotateCw size={14} /> 90°
@@ -578,7 +673,7 @@ export default function SiteMap() {
                   <Button
                     size="sm"
                     onClick={() => {
-                      const copy = { ...item, id: uid('x'), lng: item.lng + 0.00008 }
+                      const copy = { ...item, id: uid('x'), lng: item.lng + 0.00008, supplierId: undefined }
                       update((dd) => void dd.site.items.push(copy))
                       setSel({ kind: 'item', id: copy.id })
                     }}
@@ -621,7 +716,7 @@ export default function SiteMap() {
                     </option>
                   ))}
                 </select>
-                <p className="text-sm font-medium">{lineSummary(line)}</p>
+                {line.kind !== 'arrow' && <p className="text-sm font-medium">{lineSummary(line)}</p>}
                 {LINE_KINDS[line.kind].panel && (
                   <label className="flex items-center gap-2 text-xs text-slate-500">
                     {line.kind === 'fence' ? 'Panel' : 'Barrier'} length (m)
@@ -630,11 +725,21 @@ export default function SiteMap() {
                     </div>
                   </label>
                 )}
-                <label className="flex items-center gap-2 text-xs text-slate-500">
-                  <input type="checkbox" className="accent-brand-600" checked={!!line.closed} onChange={(e) => editLine((x) => void (x.closed = e.target.checked || undefined), 'closed')} />
-                  Join back to the start (a closed loop)
-                </label>
-                <p className="text-xs text-slate-500">{line.kind === 'fence' || line.kind === 'barrier' ? 'Counted on the load list.' : line.kind === 'cable' ? 'Cable metres (plus 10%) go on the load list.' : 'Handy for courses, parades and access roads.'}</p>
+                {line.kind !== 'arrow' && (
+                  <label className="flex items-center gap-2 text-xs text-slate-500">
+                    <input type="checkbox" className="accent-brand-600" checked={!!line.closed} onChange={(e) => editLine((x) => void (x.closed = e.target.checked || undefined), 'closed')} />
+                    Join back to the start (a closed loop)
+                  </label>
+                )}
+                <p className="text-xs text-slate-500">
+                  {line.kind === 'fence' || line.kind === 'barrier'
+                    ? 'Counted on the load list.'
+                    : line.kind === 'cable'
+                      ? 'Cable metres (plus 10%) go on the load list.'
+                      : line.kind === 'arrow'
+                        ? 'Shows which way people or vehicles flow. Rename it to label it, like “Entry” or “One way”.'
+                        : 'Handy for courses, parades and access roads.'}
+                </p>
                 <div className="flex justify-end">
                   <Button
                     size="sm"
@@ -699,6 +804,7 @@ export default function SiteMap() {
               <div className={`space-y-2 ${readOnly ? 'pointer-events-none' : ''}`}>
                 <p className="text-sm">{fmtArea(areaM2(zone.points))}</p>
                 <p className="text-xs text-slate-500">Perimeter {fmtM(pathLengthM([...zone.points, zone.points[0]]))}</p>
+                <ZoneUsePicker zone={zone} readOnly={readOnly} />
                 <Button
                   size="sm"
                   onClick={() => {
@@ -764,10 +870,55 @@ export default function SiteMap() {
 
         {d.site.zones.length > 0 && !item && !zone && !line && !overlaySel && (
           <div className="absolute bottom-20 left-3 z-[400] rounded-lg bg-white/95 px-3 py-1.5 text-xs text-slate-600 shadow-sm md:bottom-6 md:left-auto md:right-14">
-            {d.site.items.length} assets · zones {fmtArea(totalArea)}
+            {d.site.items.filter((i) => i.kind !== 'note').length} assets · zones {fmtArea(totalArea)}
+            {siteCapacity(d) > 0 && ` · holds ${siteCapacity(d).toLocaleString()}`}
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** What the zone is for, and how many people, pitches or cars that makes. */
+const ZoneUsePicker = ({ zone, readOnly }: { zone: Zone; readOnly: boolean }) => {
+  const c = zoneCapacity(zone)
+  const edit = (fn: (z: Zone) => void, key: string) =>
+    update((dd) => {
+      const z = dd.site.zones.find((y) => y.id === zone.id)
+      if (z) fn(z)
+    }, `zone-${key}-${zone.id}`)
+  if (readOnly) return c.use ? <p className="text-sm font-medium">{c.use.label}: {zoneCount(zone)}</p> : null
+  return (
+    <div className="space-y-1.5 rounded-lg bg-slate-50 p-2">
+      <select
+        className="input text-sm"
+        value={zone.use ?? ''}
+        onChange={(e) =>
+          edit((z) => {
+            z.use = (e.target.value || undefined) as ZoneUse | undefined
+            delete z.each
+          }, 'use')
+        }
+      >
+        <option value="">What’s this area for?</option>
+        {(Object.keys(ZONE_USES) as ZoneUse[]).map((u) => (
+          <option key={u} value={u}>
+            {ZONE_USES[u].label}
+          </option>
+        ))}
+      </select>
+      {c.use && (
+        <>
+          <p className="text-sm font-semibold">Holds {zoneCount(zone)}</p>
+          <label className="flex items-center gap-2 text-xs text-slate-500">
+            m² per {c.unit}
+            <div className="input w-16 p-0">
+              <NumberCell value={c.each} format={(n) => (n < 10 ? n.toFixed(2) : n.toFixed(0))} onChange={(n) => edit((z) => void (z.each = Math.max(0.2, Math.min(500, n))), 'each')} />
+            </div>
+          </label>
+          <p className="text-[11px] leading-snug text-slate-500">{c.use.hint} A guide only — your licence and local rules set the real limit.</p>
+        </>
+      )}
     </div>
   )
 }

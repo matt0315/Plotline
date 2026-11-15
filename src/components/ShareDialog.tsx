@@ -3,7 +3,7 @@ import { Copy, Loader2, Link2Off, QrCode, Crown, Download } from 'lucide-react'
 import { useEvent } from '../store/event'
 import { useUI } from '../store/ui'
 import { useAccount, gate } from '../store/account'
-import { createCloudShare, currentShareToken, download, revokeCloudShare, shareHash, slug } from '../lib/share'
+import { createCloudShare, currentShareToken, download, listViews, revokeCloudShare, shareHash, slug, viewsLabel, type LinkViews } from '../lib/share'
 import { Button, Modal, toast } from './ui'
 import { PacksPanel } from './PacksPanel'
 
@@ -15,7 +15,12 @@ export default function ShareDialog() {
   const [url, setUrl] = useState<string | null>(null)
   const [qr, setQr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [views, setViews] = useState<LinkViews[] | null>(null)
   const cloud = cloudConfigured && !!user
+
+  useEffect(() => {
+    if (isPro && cloud) listViews(d.id).then(setViews)
+  }, [isPro, cloud, d.id])
 
   useEffect(() => {
     if (!isPro) return
@@ -55,7 +60,7 @@ export default function ShareDialog() {
           {(
             [
               ['all', 'Whole plan'],
-              ['packs', 'Packs for suppliers & crew'],
+              ['packs', 'Packs & visitor page'],
             ] as const
           ).map(([v, label]) => (
             <button key={v} onClick={() => setView(v)} className={`flex-1 rounded-md px-3 py-1.5 ${view === v ? 'bg-white shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
@@ -69,7 +74,8 @@ export default function ShareDialog() {
       ) : !isPro ? (
         <div className="text-center">
           <p className="text-sm text-slate-600">Send clients and crew a view-only link that always shows the latest plan — floor plan, run sheet, forms and all. Crew can fill in forms from it, no login.</p>
-          <p className="mt-2 text-sm text-slate-600">Or give each supplier and crew team their own pack: just their times, their forms and their part of the plan.</p>
+          <p className="mt-2 text-sm text-slate-600">Or give each supplier and crew team their own pack: just their times, their forms and their part of the plan. They can comment back, and you can see who has opened theirs.</p>
+          <p className="mt-2 text-sm text-slate-600">For the public, a visitor page with the map and what’s on, to link from tickets or embed on your website.</p>
           <Button variant="primary" className="mt-4" onClick={() => gate('share')}>
             <Crown size={16} /> Unlock sharing
           </Button>
@@ -103,6 +109,7 @@ export default function ShareDialog() {
               <Copy size={16} />
             </Button>
           </div>
+          {cloud && views && <p className="mt-1.5 text-xs text-slate-500">{viewsLabel(views.find((v) => url.endsWith(`?s=${v.token}`)))}. People with the link can leave comments.</p>}
           {qr && (
             <div className="mt-4 flex items-center gap-4">
               <img src={qr} alt="QR code" className="w-32 rounded-lg border border-slate-200" />

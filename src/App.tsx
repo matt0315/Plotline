@@ -50,12 +50,14 @@ const boot = async () => {
     document.head.append(Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex' }))
     const shared = await loadCloudShare(token)
     if (shared) {
-      track(shared.pack ? 'pack_view' : 'shared_view', shared.pack?.audience.kind)
+      track(shared.pack?.audience.kind === 'public' ? 'visitor_view' : shared.pack ? 'pack_view' : 'shared_view', shared.pack?.audience.kind === 'public' ? undefined : shared.pack?.audience.kind)
       if (shared.plan) seedPlan(shared.plan)
       if (shared.aerial) seedPlan(shared.aerial)
       useEvent.getState().open(shared.doc, { readOnly: true })
       const form = params.get('form')
-      useUI.getState().set({ tab: form ? 'docs' : shared.pack ? 'pack' : 'overview', focusId: form, shareToken: token, pack: shared.pack })
+      // An embedded visitor map opens straight on the map.
+      const map = params.get('view') === 'map' && (shared.pack?.opts.site ?? true)
+      useUI.getState().set({ tab: form ? 'docs' : map ? 'site' : shared.pack ? 'pack' : 'overview', focusId: form, shareToken: token, pack: shared.pack })
       return useUI.getState().setScreen('workspace')
     }
     toast('That share link has expired or been turned off')

@@ -1,7 +1,8 @@
-// Fences, barriers, routes and cable runs on the site map: their kinds, lengths and what to hire.
+// Fences, barriers, routes, cable runs and arrows on the site map: their kinds, lengths and what to hire.
 import type { EventDoc, SiteLine, SiteLineKind } from '../types/event'
 import { areaM2, fmtArea, pathLengthM } from './geometry'
 import { SITE_KIND_LABEL } from '../data/siteAssets'
+import { zoneCount } from './siteZones'
 
 export const LINE_KINDS: Record<SiteLineKind, { label: string; color: string; panel?: number; unit?: string; dash: string; weight: number }> = {
   // Australian temporary fence panels are 2.4 m; crowd-control barriers about 2.3 m.
@@ -9,6 +10,8 @@ export const LINE_KINDS: Record<SiteLineKind, { label: string; color: string; pa
   barrier: { label: 'Crowd barrier', color: '#ef4444', panel: 2.3, unit: 'barrier', dash: '4 4', weight: 5 },
   route: { label: 'Route', color: '#22c55e', dash: '', weight: 4 },
   cable: { label: 'Cable run', color: '#a855f7', dash: '1 7', weight: 4 },
+  // Which way people or vehicles flow: entry, exit, one-way systems.
+  arrow: { label: 'Arrow', color: '#38bdf8', dash: '', weight: 5 },
 }
 
 /** The points as drawn, closed back to the start for a loop. */
@@ -61,9 +64,10 @@ export interface LegendRow {
 /** What's on the site map, for the on-screen legend and the PDF. */
 export const siteLegend = (d: EventDoc): LegendRow[] => {
   const rows: LegendRow[] = []
-  for (const z of d.site.zones) rows.push({ key: z.id, swatch: { color: z.color, shape: 'zone' }, label: z.name, detail: fmtArea(areaM2(z.points)) })
+  for (const z of d.site.zones) rows.push({ key: z.id, swatch: { color: z.color, shape: 'zone' }, label: z.name, detail: zoneCount(z) || fmtArea(areaM2(z.points)) })
   const kinds = new Map<string, { color: string; n: number }>()
   for (const i of d.site.items) {
+    if (i.kind === 'note') continue
     const k = SITE_KIND_LABEL[i.kind]
     const e = kinds.get(k) ?? { color: i.color, n: 0 }
     e.n++
@@ -73,6 +77,7 @@ export const siteLegend = (d: EventDoc): LegendRow[] => {
   const byKind = new Map<SiteLineKind, SiteLine[]>()
   for (const l of d.site.lines ?? []) byKind.set(l.kind, [...(byKind.get(l.kind) ?? []), l])
   for (const [kind, ls] of byKind) {
+    if (kind === 'arrow') continue
     const k = LINE_KINDS[kind]
     const len = ls.reduce((s, l) => s + lineLength(l), 0)
     const panels = ls.reduce((s, l) => s + lineCounts(l).panels, 0)

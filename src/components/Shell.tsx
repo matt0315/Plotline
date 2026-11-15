@@ -31,6 +31,7 @@ import { IconButton, Button } from './ui'
 import { AccountMenu } from './Account'
 import { CommandPalette } from './CommandPalette'
 import { FeedbackButton } from './Feedback'
+import { CommentsButton } from './Comments'
 import { Overview } from '../modules/Overview'
 import { duplicateEvent } from '../store/actions'
 
@@ -46,6 +47,7 @@ const PackHome = lazy(() => import('../modules/Pack/PackHome'))
 const ExportDialog = lazy(() => import('./ExportDialog'))
 const ShareDialog = lazy(() => import('./ShareDialog'))
 const TablePlanDialog = lazy(() => import('./TablePlanDialog'))
+const CommentsDialog = lazy(() => import('./Comments'))
 
 export const TABS: { id: Tab; label: string; icon: ReactNode; short?: string }[] = [
   { id: 'pack', label: 'Your pack', icon: <Package size={18} />, short: 'Pack' },
@@ -89,16 +91,23 @@ const TopBar = () => {
   const b = budgetTotals(doc)
   const st = seatingStats(doc)
   const pack = useUI((s) => s.pack)
+  const readOnly = useEvent((s) => s.readOnly)
+  // The public page is somebody's event site, not a workspace: no search, no account, no way into "my events".
+  const visitor = pack?.audience.kind === 'public'
 
   return (
     <header className="no-print flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3">
       <button onClick={() => useUI.getState().setScreen('onboarding')} className="shrink-0 rounded-lg p-0.5 hover:bg-slate-100" title={`${BRAND} home`}>
         <img src="/favicon.svg" alt={`${BRAND} home`} className="h-7 w-7" />
       </button>
-      <button onClick={() => useUI.getState().setScreen('home')} className="flex min-w-[60px] shrink items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-slate-100" title="All events">
-        <span className="min-w-0 truncate text-sm font-semibold">{doc.name}</span>
-        <ChevronDown size={14} className="shrink-0 text-slate-400" />
-      </button>
+      {visitor ? (
+        <span className="min-w-0 truncate px-1.5 text-sm font-semibold">{doc.name}</span>
+      ) : (
+        <button onClick={() => useUI.getState().setScreen('home')} className="flex min-w-[60px] shrink items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-slate-100" title="All events">
+          <span className="min-w-0 truncate text-sm font-semibold">{doc.name}</span>
+          <ChevronDown size={14} className="shrink-0 text-slate-400" />
+        </button>
+      )}
 
       <div className={`ml-2 hidden items-center gap-1.5 ${pack ? '' : 'md:flex'}`}>
         {b.target > 0 && (
@@ -116,8 +125,8 @@ const TopBar = () => {
       </div>
 
       <div className="flex-1" />
-      <SaveBadge />
-      <div className="flex items-center">
+      {!visitor && <SaveBadge />}
+      <div className={readOnly ? 'hidden' : 'flex items-center'}>
         <IconButton onClick={undo} disabled={!canUndo} title="Undo (⌘Z)">
           <Undo2 size={18} />
         </IconButton>
@@ -125,13 +134,18 @@ const TopBar = () => {
           <Redo2 size={18} />
         </IconButton>
       </div>
-      <button onClick={() => set({ palette: true })} className="hidden items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-50 sm:flex">
-        <Search size={14} /> Search <kbd className="rounded bg-slate-100 px-1 font-sans">⌘K</kbd>
-      </button>
-      <IconButton className="sm:hidden" onClick={() => set({ palette: true })}>
-        <Search size={18} />
-      </IconButton>
-      <FeedbackButton compact />
+      {!visitor && (
+        <>
+          <button onClick={() => set({ palette: true })} className="hidden items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-50 sm:flex">
+            <Search size={14} /> Search <kbd className="rounded bg-slate-100 px-1 font-sans">⌘K</kbd>
+          </button>
+          <IconButton className="sm:hidden" onClick={() => set({ palette: true })}>
+            <Search size={18} />
+          </IconButton>
+        </>
+      )}
+      {!visitor && <FeedbackButton compact />}
+      <CommentsButton />
       {!pack && (
         <>
           <Button size="sm" onClick={() => set({ shareOpen: true })} className="max-sm:hidden">
@@ -142,7 +156,7 @@ const TopBar = () => {
           </Button>
         </>
       )}
-      <AccountMenu />
+      {!visitor && <AccountMenu />}
     </header>
   )
 }
@@ -152,8 +166,10 @@ export const useTabs = () => {
   const pack = useUI((s) => s.pack)
   const docs = useEvent((s) => s.doc?.docs.length ?? 0)
   if (!pack) return TABS.filter((t) => t.id !== 'pack')
-  const show: Partial<Record<Tab, boolean>> = { pack: true, layout: pack.opts.floor, site: pack.opts.site, run: pack.opts.run, docs: docs > 0 }
-  return TABS.filter((t) => show[t.id])
+  const visitor = pack.audience.kind === 'public'
+  // Visitors get what's on from their front page, not the working run sheet.
+  const show: Partial<Record<Tab, boolean>> = { pack: true, layout: pack.opts.floor, site: pack.opts.site, run: pack.opts.run && !visitor, docs: docs > 0 }
+  return TABS.filter((t) => show[t.id]).map((t) => (t.id === 'pack' && visitor ? { ...t, label: 'Welcome', short: 'Welcome' } : t))
 }
 
 const Nav = () => {
@@ -240,6 +256,7 @@ export const Shell = () => {
   const exportOpen = useUI((s) => s.exportOpen)
   const shareOpen = useUI((s) => s.shareOpen)
   const tablePlanOpen = useUI((s) => s.tablePlanOpen)
+  const commentsOpen = useUI((s) => s.commentsOpen)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -294,6 +311,7 @@ export const Shell = () => {
         {exportOpen && <ExportDialog />}
         {shareOpen && <ShareDialog />}
         {tablePlanOpen && <TablePlanDialog />}
+        {commentsOpen && <CommentsDialog />}
       </Suspense>
     </div>
   )

@@ -27,6 +27,7 @@ export const packShifts = (d: EventDoc, a: PackAudience) =>
 export const packDoc = (d: EventDoc, p: { audience: PackAudience; opts: PackOptions }): EventDoc => {
   const a = p.audience
   const o = p.opts
+  if (a.kind === 'public') return publicDoc(d, o)
   const supId = a.kind === 'supplier' ? a.id : undefined
   const ours = packCrew(d, a)
   const mine = (f: DocForm) => !!f.attachedTo && ((f.attachedTo.kind === 'supplier' && f.attachedTo.id === supId) || (f.attachedTo.kind === 'crew' && ours.has(f.attachedTo.id)))
@@ -53,12 +54,55 @@ export const packDoc = (d: EventDoc, p: { audience: PackAudience; opts: PackOpti
     schedule: o.run ? d.schedule : d.schedule.filter(forThem),
     // The load list is worked out from the floor plan, so a load-list-only pack still needs its items.
     layout: o.floor ? d.layout : o.load ? { spaces: d.layout.spaces, items: d.layout.items } : { spaces: [], items: [] },
-    site: o.site ? d.site : { items: [], zones: [], measures: [], lines: [] },
+    // Without the site map they still get told where their own spot is.
+    site: o.site ? d.site : { items: d.site.items.filter((i) => supId && i.supplierId === supId), zones: [], measures: [], lines: [] },
   }
 }
 
+/** Run sheet items the public would come for: the event itself, not the set-up or pack-down around it. */
+const duringEvent = (d: EventDoc) => {
+  const len = Math.max(1, Math.round(d.eventDays ?? 1))
+  return (s: ScheduleItem) => {
+    const day = s.day ?? 0
+    return day === 0 ? s.phase === 'event' : day > 0 && day < len
+  }
+}
+
+/** Where this audience sets up on the site map: the spots marked as theirs. */
+export const packSpots = (d: EventDoc, a: PackAudience) => (a.kind === 'supplier' ? d.site.items.filter((i) => i.supplierId === a.id) : [])
+
+/**
+ * The event as the public should see it: the map, what's on and where to go.
+ * No guests, suppliers, crew, money, forms, set-up or pack-down times, and none of the team's notes.
+ */
+const publicDoc = (d: EventDoc, o: PackOptions): EventDoc => ({
+  ...d,
+  budget: [],
+  budgetTarget: 0,
+  guests: [],
+  suppliers: [],
+  crew: [],
+  shifts: [],
+  docs: [],
+  tablePlan: undefined,
+  schedule: o.run ? d.schedule.filter(duringEvent(d)).map((s) => ({ ...s, owner: '', notes: '' })) : [],
+  layout: o.floor ? d.layout : { spaces: [], items: [] },
+  site: o.site
+    ? {
+        ...d.site,
+        // Cable runs and the team's notes are back-of-house.
+        items: d.site.items.filter((i) => i.kind !== 'note').map((i) => ({ ...i, notes: undefined, supplierId: undefined })),
+        lines: d.site.lines.filter((l) => l.kind !== 'cable'),
+        measures: [],
+      }
+    : { items: [], zones: [], measures: [], lines: [] },
+})
+
+export const VISITORS: PackAudience = { kind: 'public', id: 'visitors', label: 'Visitors' }
+
 /** Sensible extras for each audience; the organiser can change them. */
 export const defaultOptions = (d: EventDoc, a: PackAudience): PackOptions => {
+  if (a.kind === 'public') return { floor: false, site: true, run: true, load: false, dietary: false, contacts: false }
   if (a.kind !== 'supplier') return { floor: true, site: true, run: false, load: false, dietary: false, contacts: true }
   const s = d.suppliers.find((x) => x.id === a.id)
   const what = `${s?.category} ${s?.name}`.toLowerCase()

@@ -10,7 +10,7 @@ interface PackRow {
   opts: string
 }
 
-const KINDS = new Set(['supplier', 'team', 'crew'])
+const KINDS = new Set(['supplier', 'team', 'crew', 'public'])
 const OPTS: (keyof PackOptions)[] = ['floor', 'site', 'run', 'load', 'dietary', 'contacts']
 
 const toPack = (r: PackRow): Pack => ({ token: r.token, audience: JSON.parse(r.audience), opts: JSON.parse(r.opts) })
@@ -56,6 +56,9 @@ export const savePack = async (req: Request, env: AppEnv, id: string) => {
 export const deletePack = async (req: Request, env: AppEnv, id: string, token: string) => {
   const u = await requireUser(req, env)
   await ownEvent(env, id, u.id)
-  await env.DB.prepare('DELETE FROM packs WHERE token = ? AND event_id = ?').bind(token, id).run()
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM packs WHERE token = ? AND event_id = ?').bind(token, id),
+    env.DB.prepare('DELETE FROM link_views WHERE token = ? AND event_id = ?').bind(token, id),
+  ])
   return json({ ok: true })
 }

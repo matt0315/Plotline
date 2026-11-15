@@ -44,6 +44,9 @@ const LABEL = {
   share_created: 'Share link made',
   pack_saved: 'Pack link saved',
   pack_view: 'Pack opened',
+  visitor_view: 'Visitor page opened',
+  comment: 'Comment left',
+  export_csv: 'Load list spreadsheet',
   signin_start: 'Sign-in started',
   upgrade_click: 'Upgrade clicked',
 }

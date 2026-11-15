@@ -3,7 +3,7 @@ import type { EventDoc } from '../../types/event'
 import { useEvent } from '../../store/event'
 import { useUI } from '../../store/ui'
 import { loadList, runDays, runSheet, type RunRow } from '../../lib/derived'
-import { namesThem, packShifts } from '../../lib/packs'
+import { namesThem, packShifts, packSpots } from '../../lib/packs'
 import { dateLabel, dayTitle, eventLength } from '../../lib/roster'
 import { fmt12 } from '../../lib/time'
 import { Button } from '../../components/ui'
@@ -49,7 +49,11 @@ export default function PackHome() {
   const named = namesThem(d, a)
   const mine = (r: RunRow) =>
     r.source ? (r.source.kind === 'supplier' ? a.kind === 'supplier' && r.source.id === a.id : shifts.has(r.source.id)) : named(r)
-  const rows = all.filter(mine)
+  const visitor = a.kind === 'public'
+  const rows = visitor ? all : all.filter(mine)
+  const spots = packSpots(d, a)
+  // With several stages or areas, say where each thing is on.
+  const places = new Set(rows.map((r) => r.location).filter(Boolean)).size
   const myDays = [...new Set(rows.map((r) => r.day))]
 
   const v = d.venue
@@ -65,7 +69,7 @@ export default function PackHome() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="card p-5">
-        <p className="text-xs font-semibold tracking-wide text-brand-600 uppercase">Pack for {a.label}</p>
+        <p className="text-xs font-semibold tracking-wide text-brand-600 uppercase">{visitor ? 'Welcome' : `Pack for ${a.label}`}</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">{d.name}</h1>
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
           {range && (
@@ -98,16 +102,48 @@ export default function PackHome() {
               <MapIcon size={14} /> Site map
             </Button>
           )}
-          {o.run && (
+          {o.run && !visitor && (
             <Button size="sm" onClick={() => go('run')}>
               <Clock size={14} /> Full run sheet
             </Button>
           )}
         </div>
-        <p className="mt-3 text-xs text-slate-400">This page is live — it always shows the latest plan.</p>
+        <p className="mt-3 text-xs text-slate-400">This page is live — it always shows the latest {visitor ? 'information' : 'plan'}.</p>
       </div>
 
-      <Card icon={<Clock size={15} />} title={rows.length ? 'Your times' : 'Times'}>
+      {spots.length > 0 && (
+        <Card icon={<MapPin size={15} />} title="Where you set up">
+          <ul className="divide-y divide-slate-100">
+            {spots.map((sp) => (
+              <li key={sp.id} className="flex items-center gap-3 py-1.5 text-sm">
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{sp.label}</span>
+                  <span className="block text-xs text-slate-500">
+                    {sp.w.toFixed(sp.w % 1 ? 1 : 0)} × {sp.h.toFixed(sp.h % 1 ? 1 : 0)} m{sp.notes ? ` · ${sp.notes}` : ''}
+                  </span>
+                </span>
+                {o.site ? (
+                  <Button size="sm" onClick={() => go('site', sp.id)}>
+                    <MapIcon size={14} /> Show on the map
+                  </Button>
+                ) : (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${sp.lat},${sp.lng}`}
+                    target="_blank"
+                    rel="noopener"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
+                  >
+                    <Navigation size={13} /> Open in Maps
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {(!visitor || o.run) && (
+      <Card icon={<Clock size={15} />} title={visitor ? 'What’s on' : rows.length ? 'Your times' : 'Times'}>
         {rows.length ? (
           <div className="space-y-3">
             {myDays.map((day) => (
@@ -121,7 +157,8 @@ export default function PackHome() {
                         <span className="w-[72px] shrink-0 font-medium tabular-nums">{fmt12(r.time)}</span>
                         <span className="min-w-0 flex-1">
                           {r.title}
-                          {(r.location || r.notes) && <span className="block text-xs text-slate-500">{[r.location, r.notes].filter(Boolean).join(' · ')}</span>}
+                          {r.duration > 0 && visitor && <span className="text-slate-400"> · {r.duration >= 60 ? `${+(r.duration / 60).toFixed(1)} h` : `${r.duration} min`}</span>}
+                          {(r.location || r.notes) && <span className={`block text-xs ${visitor && places > 1 ? 'font-medium text-brand-700' : 'text-slate-500'}`}>{[r.location, r.notes].filter(Boolean).join(' · ')}</span>}
                         </span>
                       </li>
                     ))}
@@ -130,9 +167,10 @@ export default function PackHome() {
             ))}
           </div>
         ) : (
-          <p className="text-sm text-slate-500">No times set for you yet. {o.run ? 'The full run sheet has the whole plan.' : 'Check back — this page updates as the plan changes.'}</p>
+          <p className="text-sm text-slate-500">{visitor ? 'The programme will appear here soon.' : `No times set for you yet. ${o.run ? 'The full run sheet has the whole plan.' : 'Check back — this page updates as the plan changes.'}`}</p>
         )}
       </Card>
+      )}
 
       {d.docs.length > 0 && (
         <Card icon={<FileCheck2 size={15} />} title="To read or fill in">

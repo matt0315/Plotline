@@ -191,7 +191,7 @@ const PAGES = [
     hero: ['floor-plan.jpg', 'A Plotline floor plan with capacity, spacing and sightline checks'],
     compare: {
       h2: 'Side by side',
-      intro: 'Based on GoodEvent’s public site in October 2026. Check their site for current details.',
+      intro: 'Based on GoodEvent’s public site in November 2026. Check their site for current details.',
       head: ['', 'Plotline', 'GoodEvent Floor Plans'],
       rows: [
         ['Free plan', 'One event, every feature, no object limit', '3 projects, 50 objects'],
@@ -203,7 +203,12 @@ const PAGES = [
         ['Guests, seating and table plans', 'Linked to the floor plan', 'Separate product'],
         ['Run sheet, suppliers, budget, crew', 'Included and linked', 'Separate products'],
         ['Library size', '176 items, plus your own kit', 'About 700 assets'],
-        ['Comments and templates', 'Not yet', 'Yes'],
+        ['Site maps on satellite imagery', 'Included, with fencing counts and capacity by area', 'Separate product, US$32/month'],
+        ['Kit list export', 'PDF and spreadsheet (CSV)', 'Yes, on the paid plan'],
+        ['Comments from clients and suppliers', 'Yes, on share links and packs', 'Yes, threaded'],
+        ['A link for each supplier and team', 'Yes, with only their part of the plan, and who has opened it', 'View-only access for vendors'],
+        ['Public visitor map', 'Yes, with what’s on, a QR code and website embed', 'Shareable and embeddable maps'],
+        ['Several people editing at once', 'Not yet', 'Yes'],
       ],
     },
     features: [
@@ -219,7 +224,7 @@ const PAGES = [
     ],
     faq: [
       { q: 'Can I bring a plan across from GoodEvent?', a: 'Export your plan as a PDF or image from GoodEvent and import it into Plotline as the venue drawing, then lay the furniture out on top.' },
-      { q: 'What does GoodEvent do that Plotline doesn’t?', a: 'Today GoodEvent has a larger asset library, a ceiling view, comments and saved templates. If you need something missing from Plotline, use Request item or Feedback in the app.' },
+      { q: 'What does GoodEvent do that Plotline doesn’t?', a: 'Today GoodEvent has a larger asset library, a ceiling view and live editing by several people at once. It also sells separate products for quoting, stock control and staff time tracking, which Plotline doesn’t do. If you need something missing from Plotline, use Request item or Feedback in the app.' },
       FREE_FAQ,
     ],
   },
