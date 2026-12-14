@@ -5,6 +5,7 @@ import * as comments from './comments'
 import * as events from './events'
 import * as plans from './plans'
 import * as billing from './billing'
+import { getReferral } from './referral'
 import * as dwg from './dwg'
 import { submitFeedback } from './feedback'
 import { submitItemRequest } from './requests'
@@ -57,6 +58,8 @@ const ROUTES: [string, string, Handler][] = [
 
   ['POST', '/api/feedback', submitFeedback],
   ['POST', '/api/item-requests', submitItemRequest],
+
+  ['GET', '/api/referral', getReferral],
 
   ['POST', '/api/t', track],
 

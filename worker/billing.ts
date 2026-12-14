@@ -16,7 +16,7 @@ const client = (env: AppEnv) => {
 /** Start the $39/mo subscription. */
 export const checkout = async (req: Request, env: AppEnv) => {
   const u = await requireUser(req, env)
-  if (u.is_pro) return json({ url: `${origin(req, env)}/?checkout=success` })
+  if (u.paid) return json({ url: `${origin(req, env)}/?checkout=success` })
 
   if (env.STRIPE_PAYMENT_LINK) {
     const url = new URL(env.STRIPE_PAYMENT_LINK)

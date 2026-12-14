@@ -28,6 +28,8 @@ interface UIState {
   focusId: string | null
   /** Set when viewing a cloud share link — lets crew submit forms without an account. */
   shareToken: string | null
+  /** The sharer's referral code, when a shared link was opened. */
+  shareRef: string | null
   /** Set when the share link is a pack for one audience. */
   pack: Omit<Pack, 'token'> | null
   /** Open the share dialog on this audience's pack ("supplier:<id>"). */
@@ -49,6 +51,7 @@ export const useUI = create<UIState>((set) => ({
   commentsOpen: false,
   focusId: null,
   shareToken: null,
+  shareRef: null,
   pack: null,
   packFocus: null,
   setScreen: (screen) => set({ screen }),

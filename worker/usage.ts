@@ -23,6 +23,10 @@ const EVENTS = new Set([
   'export_csv',
   'signin_start',
   'upgrade_click',
+  'ref_landing',
+  'made_with_click',
+  'referral_open',
+  'referral_copy',
 ])
 
 const ok = () => new Response(null, { status: 204 })

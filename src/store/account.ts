@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { api } from '../lib/api'
 import { FREE_EVENT_LIMIT } from '../lib/brand'
 import { track } from '../lib/track'
+import { storedRef } from '../lib/referral'
 
 export type GateAction = 'second-event' | 'share' | 'clean-export' | 'cloud-sync' | 'dwg' | 'publish-plan'
 
@@ -22,6 +23,12 @@ export interface AccountUser {
 interface AccountState {
   user: AccountUser | null
   isPro: boolean
+  /** Paying through Stripe, as opposed to Pro from referral credit. */
+  paid: boolean
+  /** Referral credit runs until this UTC time. */
+  compUntil: string | null
+  /** This user's referral code, once they have one. */
+  refCode: string | null
   /** The Worker API answered — accounts, sync and billing are available. */
   cloud: boolean
   /** Development build of the Worker (sign-in links shown on screen, Pro toggle). */
@@ -48,6 +55,9 @@ const localPro = () => {
 export const useAccount = create<AccountState>((set) => ({
   user: null,
   isPro: false,
+  paid: false,
+  compUntil: null,
+  refCode: null,
   cloud: false,
   dev: false,
   ready: false,
@@ -57,8 +67,8 @@ export const useAccount = create<AccountState>((set) => ({
   setSignIn: (signInOpen) => set({ signInOpen }),
   refresh: async () => {
     try {
-      const r = await api<{ user: AccountUser | null; isPro: boolean; dev: boolean }>('/api/me')
-      set({ user: r.user, isPro: r.isPro || (!r.user && localPro()), cloud: true, dev: r.dev, ready: true })
+      const r = await api<{ user: AccountUser | null; isPro: boolean; paid?: boolean; compUntil?: string | null; ref?: string | null; dev: boolean }>('/api/me')
+      set({ user: r.user, isPro: r.isPro || (!r.user && localPro()), paid: !!r.paid, compUntil: r.compUntil ?? null, refCode: r.ref ?? null, cloud: true, dev: r.dev, ready: true })
     } catch {
       set({ user: null, isPro: localPro(), cloud: false, dev: import.meta.env.DEV, ready: true })
     }
@@ -74,7 +84,7 @@ export const gate = (action: GateAction): boolean => {
 
 export const signIn = (email: string) => {
   track('signin_start')
-  return api<{ sent: boolean; devLink?: string }>('/api/auth/start', { method: 'POST', json: { email } })
+  return api<{ sent: boolean; devLink?: string }>('/api/auth/start', { method: 'POST', json: { email, ref: storedRef() ?? undefined } })
 }
 
 export const signOut = async () => {

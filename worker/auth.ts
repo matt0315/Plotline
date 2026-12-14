@@ -1,3 +1,4 @@
+import { ensureRefCode, creditReferral, REF_RE } from './referral'
 import { type AppEnv, HttpError, createSession, currentUser, endSession, isDev, json, newId, origin, randomToken, readJson, sessionCookie, sha256 } from './lib'
 
 const LINK_MINUTES = 20
@@ -7,7 +8,8 @@ const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 
 /** POST { email } — emails a one-time sign-in link. */
 export const startSignIn = async (req: Request, env: AppEnv) => {
-  const { email: raw } = await readJson<{ email?: string }>(req, 2000)
+  const { email: raw, ref: rawRef } = await readJson<{ email?: string; ref?: string }>(req, 2000)
+  const ref = rawRef && REF_RE.test(rawRef) ? rawRef : null
   const email = (raw ?? '').trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new HttpError(400, 'Enter a valid email address')
 
@@ -16,8 +18,8 @@ export const startSignIn = async (req: Request, env: AppEnv) => {
   if ((recent?.n ?? 0) >= MAX_LINKS_PER_15_MIN) throw new HttpError(429, 'Too many sign-in emails — try again in a few minutes')
 
   const token = randomToken()
-  await env.DB.prepare('INSERT INTO login_tokens (token_hash, email, expires_at, created_at) VALUES (?, ?, ?, ?)')
-    .bind(await sha256(token), email, Date.now() + LINK_MINUTES * 60_000, Date.now())
+  await env.DB.prepare('INSERT INTO login_tokens (token_hash, email, expires_at, created_at, ref) VALUES (?, ?, ?, ?, ?)')
+    .bind(await sha256(token), email, Date.now() + LINK_MINUTES * 60_000, Date.now(), ref)
     .run()
   const link = `${origin(req, env)}/api/auth/verify?token=${token}`
 
@@ -43,17 +45,22 @@ export const startSignIn = async (req: Request, env: AppEnv) => {
 export const verifySignIn = async (req: Request, env: AppEnv) => {
   const token = new URL(req.url).searchParams.get('token') ?? ''
   const back = (q: string) => Response.redirect(`${origin(req, env)}/?${q}`, 302)
-  const row = await env.DB.prepare('SELECT email, expires_at, used FROM login_tokens WHERE token_hash = ?')
+  const row = await env.DB.prepare('SELECT email, expires_at, used, ref FROM login_tokens WHERE token_hash = ?')
     .bind(await sha256(token))
-    .first<{ email: string; expires_at: number; used: number }>()
+    .first<{ email: string; expires_at: number; used: number; ref: string | null }>()
   if (!row || row.used || row.expires_at < Date.now()) return back('signin=expired')
 
   // Single use, even if two clicks race.
   const claim = await env.DB.prepare('UPDATE login_tokens SET used = 1 WHERE token_hash = ? AND used = 0').bind(await sha256(token)).run()
   if (!claim.meta.changes) return back('signin=expired')
 
-  await env.DB.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING').bind(newId('u'), row.email).run()
+  const created = await env.DB.prepare('INSERT INTO users (id, email) VALUES (?, ?) ON CONFLICT (email) DO NOTHING').bind(newId('u'), row.email).run()
   const user = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(row.email).first<{ id: string }>()
+  // Only a brand-new account can earn its referrer a reward, and only once.
+  if (created.meta.changes && user) {
+    await ensureRefCode(env, user.id).catch(() => {})
+    if (row.ref) await creditReferral(env, user.id, row.ref).catch((e) => console.error('referral', e))
+  }
   const session = await createSession(env, user!.id)
   return new Response(null, { status: 302, headers: { Location: `${origin(req, env)}/?signin=ok`, 'Set-Cookie': sessionCookie(env, session) } })
 }
@@ -65,7 +72,7 @@ export const signOut = async (req: Request, env: AppEnv) => {
 
 export const me = async (req: Request, env: AppEnv) => {
   const u = await currentUser(req, env)
-  return json({ user: u ? { id: u.id, email: u.email } : null, isPro: !!u?.is_pro, dev: isDev(env) })
+  return json({ user: u ? { id: u.id, email: u.email } : null, isPro: !!u?.is_pro, paid: !!u?.paid, compUntil: u?.comp_until ?? null, ref: u?.ref_code ?? null, dev: isDev(env) })
 }
 
 /** Development only: flip Pro without Stripe so paid features can be tested. */
