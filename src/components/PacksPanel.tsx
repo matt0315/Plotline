@@ -12,7 +12,7 @@ const OPTION_LABEL: [keyof PackOptions, string, string][] = [
   ['site', 'Site map', ''],
   ['run', 'Full run sheet', 'Not just their times'],
   ['load', 'Load list', 'For hire companies'],
-  ['dietary', 'Dietary needs by table', 'Counts only, no names'],
+  ['dietary', 'Meals, dietary and access needs', 'Counts by table, no names'],
   ['contacts', 'Contacts', 'Other suppliers’ and crew phone numbers'],
 ]
 

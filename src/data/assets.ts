@@ -1,5 +1,7 @@
+import type { AssetRef } from '../types/event'
+
 /**
- * The wider item library: things you place but don't seat guests at.
+ * The wider item library. Tables here take chairs (see SEATS); everything else is just placed.
  * Sizes are typical hire-catalogue sizes in metres — w across, d deep, z tall (for 3D and sightlines).
  */
 export interface AssetDef {
@@ -9,17 +11,21 @@ export interface AssetDef {
   w: number
   d: number
   z: number
-  shape: 'rect' | 'round'
+  shape: AssetRef['shape']
   icon: string
   color: string
   tags?: string
   resizable?: boolean
+  /** Chairs it starts with. */
+  seats?: number
+  /** Chairs along one side only. */
+  sides?: 'one'
 }
 
 export const ASSET_GROUPS = ['Tables', 'Seating', 'AV & lighting', 'Bars & catering', 'Décor', 'Facilities', 'Barriers & structure', 'Games & kids', 'Vehicles'] as const
 export type AssetGroup = (typeof ASSET_GROUPS)[number]
 
-type Row = [key: string, name: string, w: number, d: number, z: number, shape: 'r' | 'o', icon: string, color: string, tags?: string, resizable?: boolean]
+type Row = [key: string, name: string, w: number, d: number, z: number, shape: 'r' | 'o' | 'h' | 'c', icon: string, color: string, tags?: string, resizable?: boolean]
 
 const C = {
   wood: '#e7d3b1',
@@ -43,9 +49,11 @@ const ROWS: Record<AssetGroup, Row[]> = {
   Tables: [
     ['table-square-90', 'Square table 90cm', 0.9, 0.9, 0.76, 'r', 'Square', C.white, 'four'],
     ['table-square-120', 'Square table 1.2m', 1.2, 1.2, 0.76, 'r', 'Square', C.white, 'eight'],
+    ['table-square-150', 'Square table 1.5m', 1.5, 1.5, 0.76, 'r', 'Square', C.white, 'eight twelve'],
+    ['table-sweetheart', 'Sweetheart table', 1.2, 0.76, 0.76, 'r', 'Heart', C.white, 'couple bride groom head two'],
     ['table-oval', 'Oval table 2.4m', 2.4, 1.2, 0.76, 'o', 'Circle', C.white],
-    ['table-serpentine', 'Serpentine table', 1.8, 0.75, 0.76, 'r', 'Waves', C.white, 'crescent curved buffet'],
-    ['table-crescent', 'Crescent table', 1.8, 0.6, 0.76, 'r', 'Moon', C.white, 'half moon'],
+    ['table-serpentine', 'Serpentine table', 2.15, 0.98, 0.76, 'c', 'Waves', C.white, 'curved s-shape snake buffet'],
+    ['table-crescent', 'Half-moon table 1.5m', 1.52, 0.76, 0.76, 'h', 'Moon', C.white, 'crescent half round'],
     ['table-kids', 'Kids table', 1.2, 0.6, 0.55, 'r', 'Baby', C.amber, 'children'],
     ['table-high-bar', 'Bar leaner 60cm', 0.6, 0.6, 1.1, 'o', 'Circle', C.white, 'poseur high cocktail'],
     ['table-low-coffee', 'Coffee table', 1.0, 0.5, 0.45, 'r', 'Coffee', C.wood, 'lounge'],
@@ -184,8 +192,23 @@ const ROWS: Record<AssetGroup, Row[]> = {
   ],
 }
 
+/** Chairs each table starts with. Leaners, side tables and picnic sets (benches built in) start with none. */
+const SEATS: Record<string, number> = {
+  'table-square-90': 4,
+  'table-square-120': 8,
+  'table-square-150': 8,
+  'table-sweetheart': 2,
+  'table-oval': 8,
+  'table-serpentine': 4,
+  'table-crescent': 4,
+  'table-kids': 6,
+  'table-trestle-harvest': 8,
+}
+
+const SHAPES = { r: 'rect', o: 'round', h: 'half', c: 'curve' } as const
+
 export const ASSETS: AssetDef[] = (Object.entries(ROWS) as [AssetGroup, Row[]][]).flatMap(([group, rows]) =>
-  rows.map(([key, name, w, d, z, shape, icon, color, tags, resizable]) => ({ key, name, group, w, d, z, shape: shape === 'o' ? 'round' : 'rect', icon, color, tags, resizable })),
+  rows.map(([key, name, w, d, z, shape, icon, color, tags, resizable]) => ({ key, name, group, w, d, z, shape: SHAPES[shape], icon, color, tags, resizable, seats: SEATS[key], ...(key === 'table-sweetheart' ? { sides: 'one' as const } : {}) })),
 )
 
 export const ASSETS_BY_KEY: Record<string, AssetDef> = Object.fromEntries(ASSETS.map((a) => [a.key, a]))

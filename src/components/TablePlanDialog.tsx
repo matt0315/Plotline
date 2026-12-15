@@ -179,7 +179,7 @@ export default function TablePlanDialog() {
           {data.unseated > 0 && (
             <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
               <span className="flex-1">
-                {data.unseated} attending guest{data.unseated === 1 ? " isn't" : "s aren't"} seated, so they won't appear.
+                {data.unseated} attending guest{data.unseated === 1 ? " isn't" : "s aren't"} {s.layout === 'caterer' ? 'seated. They’re listed under “Not seated”.' : "seated, so they won't appear."}
               </span>
               {!readOnly && (
                 <Button
@@ -293,10 +293,16 @@ export default function TablePlanDialog() {
               </div>
             )}
             {guestFacing && (
+              <>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
+                <input type="checkbox" className="accent-brand-600" checked={!!s.meals} onChange={(e) => set({ meals: e.target.checked })} />
+                Show meal choices
+              </label>
               <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-600">
                 <input type="checkbox" className="accent-brand-600" checked={s.dietary} onChange={(e) => set({ dietary: e.target.checked })} />
                 Show dietary notes
               </label>
+              </>
             )}
           </div>
         </div>

@@ -1,4 +1,4 @@
-import type { LayoutItem } from '../types/event'
+import type { LayoutItem, PlacedChair } from '../types/event'
 
 export type Pt = { x: number; y: number }
 
@@ -28,11 +28,107 @@ export const snap = (v: number, step: number) => Math.round(v / step) * step
 export const isRound = (item: Pick<LayoutItem, 'kind'>) =>
   item.kind === 'round-table' || item.kind === 'cocktail-table' || item.kind === 'pillar' || item.kind === 'plant'
 
-export const isSeating = (item: Pick<LayoutItem, 'kind'>) =>
-  item.kind === 'round-table' || item.kind === 'banquet-table' || item.kind === 'chair' || item.kind === 'chair-block'
+/** Library and kit tables (square, oval, half-moon, serpentine…), which take chairs like the built-in ones. */
+const isAssetTable = (item: Pick<LayoutItem, 'kind' | 'asset'>) => item.kind === 'asset' && (!!item.asset?.table || !!item.asset?.key?.startsWith('table-'))
+
+/** A table you can put chairs round. */
+export const isTable = (item: Pick<LayoutItem, 'kind' | 'asset'>) => item.kind === 'round-table' || item.kind === 'banquet-table' || isAssetTable(item)
+
+export const isSeating = (item: Pick<LayoutItem, 'kind' | 'seats' | 'asset'>) =>
+  item.kind === 'round-table' || item.kind === 'banquet-table' || item.kind === 'chair' || item.kind === 'chair-block' || (isAssetTable(item) && item.seats > 0)
+
+/** A table standing straight-sided, so chairs line up along its edges. */
+export const isStraight = (item: Pick<LayoutItem, 'kind' | 'asset'>) => item.kind === 'banquet-table' || (isAssetTable(item) && item.asset!.shape === 'rect')
+
+const OFF = CHAIR_GAP + CHAIR / 2
+
+/** A serpentine: the quarter ring that fills a w × h box, bowed towards −y. Radii and the height of its centre. */
+export const serpentine = (w: number, h: number) => {
+  const R = w / Math.SQRT2
+  const r = Math.max(R * 0.1, Math.min(R * 0.9, (R - h) / Math.SQRT1_2))
+  return { R, r, cy: R - h / 2 }
+}
+
+/** n points evenly spaced along a curve by distance, not by parameter. */
+const spread = (at: (t: number) => Pt, n: number, closed: boolean): Pt[] => {
+  if (n <= 0) return []
+  const N = 240
+  const pts = Array.from({ length: N + 1 }, (_, i) => at(i / N))
+  const len = [0]
+  for (let i = 1; i <= N; i++) len.push(len[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y))
+  return Array.from({ length: n }, (_, k) => {
+    const want = (len[N] * (closed ? k : k + 0.5)) / n
+    let i = 1
+    while (i < N && len[i] < want) i++
+    const f = (want - len[i - 1]) / (len[i] - len[i - 1] || 1)
+    return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f }
+  })
+}
+
+const arcAt = (r: number, cy: number) => (t: number): Pt => {
+  const a = rad(-135 + 90 * t)
+  return { x: Math.cos(a) * r, y: cy + Math.sin(a) * r }
+}
+
+/** Chairs round a library table, by its shape. */
+const shapedSeats = (item: LayoutItem, n: number): Pt[] => {
+  const { w, h } = item
+  switch (item.asset?.shape) {
+    case 'round':
+      return spread((t) => ({ x: Math.sin(t * Math.PI * 2) * (w / 2 + OFF), y: -Math.cos(t * Math.PI * 2) * (h / 2 + OFF) }), n, true)
+    case 'half':
+      // Round the curve, leaving the flat edge open.
+      return spread((t) => ({ x: -Math.cos(t * Math.PI) * (w / 2 + OFF), y: -h / 2 + Math.sin(t * Math.PI) * (h + OFF) }), n, false)
+    case 'curve': {
+      const { R, r, cy } = serpentine(w, h)
+      const outer = Math.min(n, Math.max(1, Math.floor(((R + OFF) * Math.PI) / 2 / 0.6)))
+      return [...spread(arcAt(R + OFF, cy), outer, false), ...spread(arcAt(Math.max(0.1, r - OFF), cy), n - outer, false)]
+    }
+    default: {
+      if (item.sides === 'one' || Math.max(w, h) / Math.min(w, h) > 1.3) return seatsLocal({ ...item, kind: 'banquet-table', asset: undefined })
+      // Square: share them round the four sides, starting with the top.
+      const per = [0, 1, 2, 3].map((s) => Math.floor(n / 4) + ((n % 4) > [0, 2, 1, 3][s] ? 1 : 0))
+      return per.flatMap((k, s) =>
+        Array.from({ length: k }, (_, i) => {
+          const along = s % 2 ? h : w
+          const t = -along / 2 + (along / k) * (i + 0.5)
+          const out = (s % 2 ? w : h) / 2 + OFF
+          return s === 0 ? { x: t, y: -out } : s === 1 ? { x: out, y: t } : s === 2 ? { x: -t, y: out } : { x: -out, y: -t }
+        }),
+      )
+    }
+  }
+}
+
+/** Hand-placed chairs, kept the same distance from the edge if the table has been resized since. */
+const placedChairs = (item: LayoutItem): PlacedChair[] => {
+  const [w0, h0] = item.chairsFor ?? [item.w, item.h]
+  if (Math.abs(w0 - item.w) < 0.001 && Math.abs(h0 - item.h) < 0.001) return item.chairs!
+  const move = (v: number, from: number, to: number) => (Math.abs(v) >= from / 2 ? v + (Math.sign(v) * (to - from)) / 2 : (v * to) / from)
+  return item.chairs!.map((c) => ({ ...c, x: move(c.x, w0, item.w), y: move(c.y, h0, item.h) }))
+}
+
+/** Which way a chair faces, in degrees in the table's frame: 0 faces +y, like a chair above the table. */
+export const seatAngle = (item: LayoutItem, p: PlacedChair): number => {
+  if (p.a != null) return p.a
+  if (!isTable(item)) return 0
+  const toDeg = (x: number, y: number) => (Math.atan2(y, x) * 180) / Math.PI + 90
+  const { w, h } = item
+  const shape = item.kind === 'round-table' ? 'round' : item.kind === 'banquet-table' ? 'rect' : item.asset?.shape
+  if (shape === 'round') return toDeg(p.x / (w * w), p.y / (h * h))
+  if (shape === 'half' && p.y > -h / 2) return toDeg(p.x / ((w * w) / 4), (p.y + h / 2) / (h * h))
+  if (shape === 'curve') {
+    const { R, r, cy } = serpentine(w, h)
+    const outside = Math.hypot(p.x, p.y - cy) > (R + r) / 2
+    return toDeg(p.x, p.y - cy) + (outside ? 0 : 180)
+  }
+  // Whichever side it's furthest out from.
+  return Math.abs(p.y) - h / 2 >= Math.abs(p.x) - w / 2 ? (p.y < 0 ? 0 : 180) : p.x < 0 ? -90 : 90
+}
 
 /** Seat positions in the item's local frame (centre origin, unrotated). */
-export const seatsLocal = (item: LayoutItem): Pt[] => {
+export const seatsLocal = (item: LayoutItem): PlacedChair[] => {
+  if (item.chairs) return placedChairs(item)
   const n = Math.max(0, Math.floor(item.seats))
   if (!n) return []
   switch (item.kind) {
@@ -48,6 +144,11 @@ export const seatsLocal = (item: LayoutItem): Pt[] => {
       const long = item.w >= item.h
       const L = long ? item.w : item.h
       const off = (long ? item.h : item.w) / 2 + CHAIR_GAP + CHAIR / 2
+      if (item.sides === 'one')
+        return Array.from({ length: n }, (_, i) => {
+          const t = -L / 2 + (L / n) * (i + 0.5)
+          return long ? { x: t, y: -off } : { x: -off, y: t }
+        })
       const perSide = Math.max(1, Math.min(Math.ceil(n / 2), Math.floor(L / 0.6)))
       const pts: Pt[] = []
       for (let side = 0; side < 2 && pts.length < n; side++) {
@@ -66,6 +167,8 @@ export const seatsLocal = (item: LayoutItem): Pt[] => {
       }
       return pts
     }
+    case 'asset':
+      return isAssetTable(item) ? shapedSeats(item, n) : []
     case 'chair':
       return [{ x: 0, y: 0 }]
     case 'chair-block': {
@@ -107,8 +210,69 @@ export const corners = (item: Pick<LayoutItem, 'x' | 'y' | 'w' | 'h' | 'rotation
   ].map((p) => toWorld(item, p))
 }
 
+/** The table top itself, for shapes a rectangle or circle doesn't describe. */
+export const bodyOutline = (item: LayoutItem): Pt[] => {
+  const { w, h } = item
+  const arc = (n: number, f: (t: number) => Pt) => Array.from({ length: n + 1 }, (_, i) => f(i / n))
+  switch (item.asset?.shape) {
+    case 'round':
+      return arc(23, (t) => ({ x: (Math.cos((t * 23 * Math.PI * 2) / 24) * w) / 2, y: (Math.sin((t * 23 * Math.PI * 2) / 24) * h) / 2 }))
+    case 'half':
+      return arc(16, (t) => ({ x: (Math.cos(t * Math.PI) * w) / 2, y: -h / 2 + Math.sin(t * Math.PI) * h }))
+    case 'curve': {
+      const { R, r, cy } = serpentine(w, h)
+      return [...arc(12, arcAt(R, cy)), ...arc(12, (t) => arcAt(r, cy)(1 - t))]
+    }
+    default:
+      return [
+        { x: -w / 2, y: -h / 2 },
+        { x: w / 2, y: -h / 2 },
+        { x: w / 2, y: h / 2 },
+        { x: -w / 2, y: h / 2 },
+      ]
+  }
+}
+
+/** Smallest outward-bulging outline round a set of points. */
+const hull = (pts: Pt[]): Pt[] => {
+  const s = [...pts].sort((a, b) => a.x - b.x || a.y - b.y)
+  const half = (list: Pt[]) => {
+    const out: Pt[] = []
+    for (const p of list) {
+      while (out.length > 1) {
+        const a = out[out.length - 2]
+        const b = out[out.length - 1]
+        if ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 1e-9) break
+        out.pop()
+      }
+      out.push(p)
+    }
+    return out.slice(0, -1)
+  }
+  return [...half(s), ...half([...s].reverse())]
+}
+
 /** Outline including chairs — what actually takes up floor. */
 export const footprint = (item: LayoutItem): Pt[] => {
+  // Anything but the standard arrangements: wrap the top and wherever its chairs are.
+  if (item.chairs || item.sides || isAssetTable(item)) {
+    const round = item.kind === 'round-table'
+    const body = round ? bodyOutline({ ...item, asset: { name: '', shape: 'round' } }) : bodyOutline(item)
+    const c = CHAIR / 2
+    const chairs = seatsLocal(item).flatMap((p) => {
+      const a = seatAngle(item, p)
+      return [
+        { x: -c, y: -c },
+        { x: c, y: -c },
+        { x: c, y: c },
+        { x: -c, y: c },
+      ].map((q) => {
+        const t = rotate(q, a)
+        return { x: p.x + t.x, y: p.y + t.y }
+      })
+    })
+    return (chairs.length ? hull([...body, ...chairs]) : body).map((p) => toWorld(item, p))
+  }
   if (item.kind === 'round-table' || item.kind === 'cocktail-table') {
     const r = item.w / 2 + (item.seats ? CHAIR_GAP + CHAIR : 0)
     return Array.from({ length: 16 }, (_, i) => {
@@ -201,6 +365,8 @@ export type Clash = { a: string; b: string; gap: number; kind: 'walkway' | 'exit
 
 /** Two trestles in a run touch end to end by design — that's not an overlap. */
 const buttedTrestles = (A: LayoutItem, B: LayoutItem) => {
+  // Serpentines are made to be run together into curves and circles.
+  if (A.asset?.shape === 'curve' && B.asset?.shape === 'curve' && Math.hypot(A.x - B.x, A.y - B.y) > Math.min(A.w, B.w) * 0.4) return true
   if (!A.joinable || !B.joinable) return false
   // Same long-axis direction (either way round), centres in line along it, half of each length apart.
   const axis = (i: LayoutItem) => i.rotation + (i.w >= i.h ? 0 : 90)

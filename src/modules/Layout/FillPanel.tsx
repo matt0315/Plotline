@@ -3,7 +3,7 @@ import { LayoutGrid, X } from 'lucide-react'
 import { useEvent, update } from '../../store/event'
 import { FILL_STYLES, MIN_GAP, PATTERNS, SPACINGS, fillArea, type FillStyle } from '../../lib/fill'
 import { DENSITY } from '../../lib/capacity'
-import { fmtArea } from '../../lib/geometry'
+import { fmtArea, isTable } from '../../lib/geometry'
 import { Button, Select, toast } from '../../components/ui'
 import { useLayoutView } from './viewStore'
 import { track } from '../../lib/track'
@@ -12,7 +12,7 @@ import { track } from '../../lib/track'
 export const FillPanel = () => {
   const { fill, fillOpts: o, set } = useLayoutView()
   const items = useEvent((s) => s.doc!.layout.items)
-  const nextTable = items.filter((i) => i.kind === 'round-table' || (i.kind === 'banquet-table' && !i.joinable)).length + 1
+  const nextTable = items.filter((i) => isTable(i) && !i.joinable && (i.kind !== 'asset' || i.seats > 0)).length + 1
   const preview = useMemo(() => (fill ? fillArea(fill, o, items, nextTable) : []), [fill, o, items, nextTable])
   useEffect(() => set({ fillPreview: preview }), [preview, set])
 

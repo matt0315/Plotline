@@ -1,4 +1,5 @@
-import type { LayoutItem } from '../../types/event'
+import type { Draft } from 'immer'
+import type { EventDoc, LayoutItem } from '../../types/event'
 import { FURNITURE_BY_KEY } from '../../data/furniture'
 import { ASSETS_BY_KEY } from '../../data/assets'
 import { TENT_PRESETS_BY_KEY, tentName, tentSpec } from '../../data/tents'
@@ -7,8 +8,12 @@ import { kitEntries } from '../../lib/kit'
 import { nextInRun, runOf } from '../../lib/runs'
 import { doc, update } from '../../store/event'
 import { uid } from '../../lib/id'
-import { bbox, footprint, isSeating, rotate as rotateBy2d, snap as snapTo } from '../../lib/geometry'
+import { toast } from '../../components/ui'
+import { CHAIR, bbox, footprint, isSeating, isTable, rotate as rotateBy2d, seatsLocal, snap as snapTo, toLocal, type Pt } from '../../lib/geometry'
 import { SNAP, useLayoutView, viewCenter } from './viewStore'
+
+/** Tables people sit at, for numbering the next one. */
+const tableCount = () => doc().layout.items.filter((i) => isTable(i) && (i.kind !== 'asset' || i.seats > 0)).length
 
 export const makeItem = (key: string, x: number, y: number): LayoutItem => {
   const base = { id: uid('i'), key, x: snapTo(x, SNAP), y: snapTo(y, SNAP), rotation: 0 }
@@ -26,7 +31,7 @@ export const makeItem = (key: string, x: number, y: number): LayoutItem => {
       color: k.color,
       layer: 'furniture',
       height: k.z,
-      asset: { kitId: k.id, name: k.name, shape: k.shape, icon: k.icon },
+      asset: { kitId: k.id, name: k.name, shape: k.shape, icon: k.icon, ...(k.group === 'Tables' ? { table: true } : {}) },
     }
   }
   const tp = TENT_PRESETS_BY_KEY[key]
@@ -41,16 +46,15 @@ export const makeItem = (key: string, x: number, y: number): LayoutItem => {
       kind: 'asset',
       w: a.w,
       h: a.d,
-      label: '',
-      seats: 0,
+      label: a.key === 'table-sweetheart' ? 'Sweetheart table' : a.seats ? `Table ${tableCount() + 1}` : '',
+      seats: a.seats ?? 0,
+      ...(a.sides ? { sides: a.sides } : {}),
       color: a.color,
       layer: a.group === 'Barriers & structure' ? 'structure' : a.group === 'Décor' ? 'decor' : 'furniture',
       height: a.z,
       asset: { key: a.key, name: a.name, shape: a.shape, icon: a.icon },
     }
   const f = FURNITURE_BY_KEY[key]
-  const d = doc()
-  const tables = d.layout.items.filter((i) => i.kind === 'round-table' || i.kind === 'banquet-table').length
   return {
     ...base,
     kind: f.kind,
@@ -58,7 +62,7 @@ export const makeItem = (key: string, x: number, y: number): LayoutItem => {
     h: f.h,
     label:
       f.kind === 'round-table' || (f.kind === 'banquet-table' && key !== 'head-table' && !f.joinable)
-        ? `Table ${tables + 1}`
+        ? `Table ${tableCount() + 1}`
         : f.key === 'head-table'
           ? 'Head table'
           : f.kind === 'label'
@@ -116,8 +120,7 @@ export const copyItems = (ids: string[]) => {
 export const pasteItems = (offset = 1) => {
   if (!clipboard.length) return
   const copies = clipboard.map((i) => ({ ...i, id: uid('i'), x: i.x + offset, y: i.y + offset }))
-  const tables = doc().layout.items.filter((i) => i.kind === 'round-table' || i.kind === 'banquet-table').length
-  let n = tables
+  let n = tableCount()
   for (const c of copies) if (/^Table \d+/.test(c.label)) c.label = `Table ${++n}`
   update((d) => void d.layout.items.push(...copies))
   useLayoutView.getState().select(copies.map((c) => c.id))
@@ -174,18 +177,23 @@ export const distribute = (ids: string[], axis: 'x' | 'y') => {
 /** Seats needed vs seats placed; used to offer "add tables for the rest". */
 export const addTablesForShortfall = () => {
   const d = doc()
-  const capacity = d.layout.items.filter(isSeating).reduce((s, i) => s + i.seats, 0)
+  const capacity = d.layout.items.filter(isSeating).reduce((s, i) => s + seatsLocal(i).length, 0)
   const short = d.guestCount - capacity
   if (short <= 0) return 0
-  const n = Math.ceil(short / 10)
+  // More of whichever table this event uses.
+  const key = d.layout.tableKey ?? 'round-66'
+  const one = makeItem(key, 0, 0)
+  const size = bbox(footprint(one))
+  const n = Math.ceil(short / Math.max(1, seatsLocal(one).length))
   const items = d.layout.items
   const b = items.length ? bbox(items.flatMap(footprint)) : { minX: 0, maxX: 10, maxY: 0 }
-  const pitch = 4
-  const cols = Math.max(1, Math.floor((b.maxX - b.minX) / pitch)) || 4
+  const px = Math.ceil((size.w + 1.25) * 2) / 2
+  const py = Math.ceil((size.h + 1.25) * 2) / 2
+  const cols = Math.max(1, Math.floor((b.maxX - b.minX) / px)) || 4
   const made: LayoutItem[] = []
-  let count = items.filter((i) => i.kind === 'round-table' || i.kind === 'banquet-table').length
+  let count = tableCount()
   for (let k = 0; k < n; k++) {
-    const it = makeItem('round-66', b.minX + pitch / 2 + (k % cols) * pitch, b.maxY + pitch / 2 + 0.5 + Math.floor(k / cols) * pitch)
+    const it = makeItem(key, b.minX + px / 2 + (k % cols) * px, b.maxY + py / 2 + 0.5 + Math.floor(k / cols) * py)
     it.label = `Table ${++count}`
     made.push(it)
   }
@@ -242,4 +250,162 @@ export const angleRuns = (ids: string[], deg: 0 | 45) => {
       }
     })
   return moves.size
+}
+
+/* ---------- Chairs ---------- */
+
+const find = (d: Draft<EventDoc>, id: string) => d.layout.items.find((i) => i.id === id)
+
+/** Guests past the last chair move to a free one at the same table, or lose their seat if there isn't one. */
+export const fitGuests = (d: Draft<EventDoc>, id: string) => {
+  const it = find(d, id)
+  if (!it) return 0
+  const n = seatsLocal(it).length
+  const here = d.guests.filter((g) => g.seat?.itemId === id)
+  const taken = new Set(here.map((g) => g.seat!.index))
+  let lost = 0
+  for (const g of here) {
+    if (g.seat!.index < n) continue
+    let free = 0
+    while (taken.has(free)) free++
+    if (free < n) (taken.add(free), (g.seat = { itemId: id, index: free }))
+    else (delete g.seat, lost++)
+  }
+  return lost
+}
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+
+/** Switch a table from automatic spacing to chairs you can move one at a time. */
+const freeChairs = (it: Draft<LayoutItem>) => {
+  it.chairs = seatsLocal(it as LayoutItem).map((c) => ({ ...c, x: r2(c.x), y: r2(c.y) }))
+  it.chairsFor = [it.w, it.h]
+  return it.chairs
+}
+
+/** Set how many chairs a table has. Returns how many guests lost their seat, and whether it was already full. */
+export const setSeats = (id: string, n: number) => {
+  let lost = 0
+  let full = false
+  const sitting = () => doc().guests.filter((g) => g.seat?.itemId === id).length
+  const before = sitting()
+  update((d) => {
+    const it = find(d, id)
+    if (!it) return
+    const want = Math.max(0, Math.min(40, n))
+    if (it.chairs) {
+      const chairs = freeChairs(it)
+      while (chairs.length < want) chairs.push(gapFor(it as LayoutItem))
+      // Empty chairs go first.
+      const taken = new Set(d.guests.filter((g) => g.seat?.itemId === id).map((g) => g.seat!.index))
+      while (chairs.length > want) {
+        let k = chairs.length - 1
+        while (k > 0 && taken.has(k)) k--
+        dropChair(d, id, taken.has(k) ? chairs.length - 1 : k)
+        taken.clear()
+        for (const g of d.guests) if (g.seat?.itemId === id) taken.add(g.seat.index)
+      }
+      it.seats = chairs.length
+    } else {
+      it.seats = want
+      // Spaced evenly, only so many fit; don't count chairs that aren't there.
+      const fits = seatsLocal({ ...(it as LayoutItem), joined: undefined }).length
+      if (fits < want) (it.seats = fits), (full = true)
+    }
+    fitGuests(d, id)
+  }, `seats-${id}`)
+  lost = before - sitting()
+  return { lost, full }
+}
+
+/** Somewhere sensible for one more chair: the roomiest spot round the table. */
+const gapFor = (it: LayoutItem): Pt => {
+  const now = seatsLocal(it)
+  const spots = seatsLocal({ ...it, chairs: undefined, sides: undefined, joined: undefined, seats: Math.max(8, now.length * 3) })
+  const room = (p: Pt) => Math.min(9, ...now.map((c) => Math.hypot(c.x - p.x, c.y - p.y)))
+  const best = spots.reduce((a, b) => (room(b) > room(a) + 0.01 ? b : a), spots[0] ?? { x: 0, y: -it.h / 2 - 0.3 })
+  return { x: r2(best.x), y: r2(best.y) }
+}
+
+const dropChair = (d: Draft<EventDoc>, id: string, index: number) => {
+  const it = find(d, id)
+  if (!it?.chairs) return
+  it.chairs.splice(index, 1)
+  it.seats = it.chairs.length
+  for (const g of d.guests) {
+    if (g.seat?.itemId !== id) continue
+    if (g.seat.index === index) delete g.seat
+    else if (g.seat.index > index) g.seat.index--
+  }
+}
+
+export const removeChair = (id: string, index: number) => {
+  const who = doc().guests.find((g) => g.seat?.itemId === id && g.seat.index === index)
+  update((d) => {
+    const it = find(d, id)
+    if (!it) return
+    freeChairs(it)
+    dropChair(d, id, index)
+  })
+  useLayoutView.getState().set({ chairSel: null })
+  if (who) toast(`${who.name} needs a new seat`)
+}
+
+export const addChair = (id: string) => {
+  let at = -1
+  update((d) => {
+    const it = find(d, id)
+    if (!it) return
+    const chairs = freeChairs(it)
+    if (chairs.length >= 40) return
+    chairs.push(gapFor(it as LayoutItem))
+    it.seats = chairs.length
+    at = chairs.length - 1
+  })
+  if (at >= 0) useLayoutView.getState().set({ chairSel: at })
+}
+
+/** Put one chair at a spot on the plan (world metres). */
+export const moveChair = (id: string, index: number, to: Pt, key: string) =>
+  update((d) => {
+    const it = find(d, id)
+    if (!it) return
+    const chairs = it.chairs && it.chairsFor?.[0] === it.w && it.chairsFor[1] === it.h ? it.chairs : freeChairs(it)
+    const p = toLocal(it, to)
+    if (chairs[index]) Object.assign(chairs[index], { x: r2(p.x), y: r2(p.y) })
+  }, key)
+
+/** Turn one chair; undefined faces it back at the table. */
+export const turnChair = (id: string, index: number, deg: number | undefined) =>
+  update((d) => {
+    const it = find(d, id)
+    const c = it && freeChairs(it)[index]
+    if (!c) return
+    if (deg == null) delete c.a
+    else c.a = ((deg % 360) + 360) % 360
+  }, `chair-a-${id}-${index}`)
+
+/** Back to evenly spaced chairs, keeping the number. */
+export const resetChairs = (id: string) => {
+  update((d) => {
+    const it = find(d, id)
+    if (!it) return
+    it.seats = seatsLocal(it as LayoutItem).length
+    delete it.chairs
+    delete it.chairsFor
+    fitGuests(d, id)
+  })
+  useLayoutView.getState().set({ chairSel: null })
+}
+
+/** Which chair is under a point, if any. */
+export const chairAt = (it: LayoutItem, p: Pt, reach = CHAIR * 0.75) => {
+  const l = toLocal(it, p)
+  let best = -1
+  let near = reach
+  seatsLocal(it).forEach((c, i) => {
+    const gap = Math.hypot(c.x - l.x, c.y - l.y)
+    if (gap < near) (near = gap), (best = i)
+  })
+  return best
 }

@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { Guest, LayoutItem, Space, VenuePlan, BasePlanPlacement } from '../../types/event'
-import { CHAIR, bbox, footprint, seatsLocal, tentPoles, POLE_R } from '../../lib/geometry'
+import { CHAIR, bbox, bodyOutline, footprint, seatAngle, seatsLocal, tentPoles, POLE_R } from '../../lib/geometry'
 import { tentName } from '../../data/tents'
 import { KIND_LABEL } from '../../data/furniture'
 import { initials, seatKey } from '../../lib/derived'
@@ -36,6 +36,8 @@ const Chair = ({ x, y, angle, guest, highlight, blocked }: { x: number; y: numbe
       stroke={blocked ? '#d97706' : guest ? '#3730a3' : '#94a3b8'}
       strokeWidth={blocked ? 0.04 : 0.018}
     />
+    {/* Wheelchair space, high chair and so on: worth seeing on the plan itself. */}
+    {guest?.needs?.trim() && <circle cx={CHAIR / 2 - 0.03} cy={-CHAIR / 2 + 0.03} r={0.085} fill="#0d9488" stroke="#fff" strokeWidth={0.02} />}
     {guest && (
       <text transform={`rotate(${-angle})`} textAnchor="middle" dominantBaseline="central" fontSize={0.17} fontWeight={600} fill="#fff" style={{ pointerEvents: 'none' }}>
         {initials(guest.name)}
@@ -248,17 +250,20 @@ export const ItemShape = memo(function ItemShape({
       body = <rect x={-w / 2} y={-h / 2} width={w} height={h} fill={fill} rx={0.03} />
       break
     case 'asset': {
-      const round = item.asset?.shape === 'round'
+      const shape = item.asset?.shape
+      const cut = shape === 'half' || shape === 'curve'
       const g = Math.min(0.7, Math.min(w, h) * (label ? 0.42 : 0.62))
       const dark = /^#(?:[0-3][0-9a-f]|4[0-7])/i.test(fill)
       body = (
         <>
-          {round ? (
+          {cut ? (
+            <polygon points={bodyOutline(item).map((q) => `${q.x},${q.y}`).join(' ')} fill={fill} stroke={STROKE} strokeWidth={SW} strokeLinejoin="round" />
+          ) : shape === 'round' ? (
             <ellipse rx={w / 2} ry={h / 2} fill={fill} stroke={STROKE} strokeWidth={SW} />
           ) : (
             <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={Math.min(0.06, Math.min(w, h) / 6)} fill={fill} stroke={STROKE} strokeWidth={SW} />
           )}
-          {g >= 0.08 && (
+          {g >= 0.08 && !cut && (
             <Upright rotation={item.rotation}>
               <g transform={label ? `translate(0 ${-g * 0.45})` : undefined}>
                 <Glyph name={item.asset?.icon} size={g} color={dark ? '#e2e8f0' : '#475569'} />
@@ -273,21 +278,11 @@ export const ItemShape = memo(function ItemShape({
       body = <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={0.06} fill={fill} stroke={STROKE} strokeWidth={SW} />
   }
 
-  const chairAngle = (p: { x: number; y: number }) => {
-    if (kind === 'round-table') return (Math.atan2(p.y, p.x) * 180) / Math.PI + 90
-    if (kind === 'banquet-table') {
-      const long = w >= h
-      if (long) return Math.abs(p.y) > h / 2 ? (p.y < 0 ? 0 : 180) : p.x < 0 ? -90 : 90
-      return Math.abs(p.x) > w / 2 ? (p.x < 0 ? -90 : 90) : p.y < 0 ? 0 : 180
-    }
-    return 0
-  }
-
   return (
     <g transform={`translate(${item.x} ${item.y}) rotate(${item.rotation})`}>
       {body}
       {local.map((p, i) => (
-        <Chair key={i} x={p.x} y={p.y} angle={chairAngle(p)} guest={guestAt(i)} highlight={highlightSeat === i} blocked={blocked?.has(i)} />
+        <Chair key={i} x={p.x} y={p.y} angle={seatAngle(item, p)} guest={guestAt(i)} highlight={highlightSeat === i} blocked={blocked?.has(i)} />
       ))}
       {label && kind !== 'exit' && (
         <Upright rotation={item.rotation}>
@@ -297,7 +292,7 @@ export const ItemShape = memo(function ItemShape({
             fontSize={kind === 'label' ? Math.min(h * 0.7, 0.6) : fs}
             fontWeight={kind === 'label' ? 600 : 500}
             fill={kind === 'screen' || kind === 'wall' ? '#fff' : kind === 'label' ? '#0f172a' : '#334155'}
-            y={kind === 'chair-block' ? -h / 2 - 0.3 : kind === 'asset' ? Math.min(0.7, Math.min(w, h) * 0.42) * 0.45 : 0}
+            y={kind === 'chair-block' ? -h / 2 - 0.3 : kind === 'asset' && item.asset?.shape === 'curve' ? Math.min(0, -h * 0.12) : kind === 'asset' && item.asset?.shape !== 'half' ? Math.min(0.7, Math.min(w, h) * 0.42) * 0.45 : 0}
             style={{ pointerEvents: 'none', userSelect: 'none' }}
           >
             {label}
@@ -322,9 +317,9 @@ export const ItemShape = memo(function ItemShape({
 
 export const SpaceOutline = ({ space }: { space: Space }) => (
   <g>
-    <rect x={space.x - space.w / 2} y={space.y - space.h / 2} width={space.w} height={space.h} fill="#fff" stroke="#334155" strokeWidth={0.12} />
+    <rect x={space.x - space.w / 2} y={space.y - space.h / 2} width={space.w} height={space.h} fill="#fff" stroke={space.guess ? '#b45309' : '#334155'} strokeWidth={0.12} strokeDasharray={space.guess ? '0.5 0.35' : undefined} />
     <text x={space.x - space.w / 2 + 0.2} y={space.y - space.h / 2 - 0.25} fontSize={0.35} fontWeight={600} fill="#64748b">
-      {space.name} · {space.w.toFixed(1)} × {space.h.toFixed(1)} m
+      {space.name} · {space.w.toFixed(1)} × {space.h.toFixed(1)} m{space.guess ? ' · size not confirmed' : ''}
     </text>
   </g>
 )

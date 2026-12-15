@@ -13,7 +13,7 @@ import { pdfMoneyFor } from './money'
 import { kitRows } from './kit'
 import { fmt12 } from './time'
 import { crewHours, dayTitle, eventLength, relLabel, sortShifts } from './roster'
-import { isSeating } from './geometry'
+import { isSeating, seatsLocal } from './geometry'
 import { BRAND } from './brand'
 import { slug } from './share'
 import { track } from './track'
@@ -171,7 +171,7 @@ export const exportPack = async (d: EventDoc, sections: Section[]) => {
     p.setFont('helvetica', 'normal').setFontSize(13).setTextColor(...MUTED)
     const bits = [EVENT_TEMPLATES[d.type].label, d.date && new Date(d.date + 'T00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), d.startTime && `from ${fmt12(d.startTime)}`].filter(Boolean)
     p.text(bits.join(' · '), M, 138)
-    if (d.venue.name) p.text([d.venue.name, d.venue.address].filter(Boolean).join(' — '), M, 158, { maxWidth: W(p) - M * 2 })
+    if (d.venue.name) p.text([d.venue.name, d.venue.room, d.venue.address].filter(Boolean).join(' — '), M, 158, { maxWidth: W(p) - M * 2 })
     table(
       p,
       200,
@@ -194,7 +194,7 @@ export const exportPack = async (d: EventDoc, sections: Section[]) => {
 
   if (has('layout')) {
     newPage(p, first, 'landscape')
-    const y = heading(p, 'Floor plan', `${seatingStats(d).capacity} seats · ${d.layout.spaces.map((s) => `${s.name} ${s.w.toFixed(1)}×${s.h.toFixed(1)} m`).join(' · ')}`)
+    const y = heading(p, 'Floor plan', [d.layout.setup?.name, `${seatingStats(d).capacity} seats`, ...d.layout.spaces.map((s) => `${s.name} ${s.w.toFixed(1)}×${s.h.toFixed(1)} m${s.guess ? ' (size not confirmed)' : ''}`)].filter(Boolean).join(' · '))
     await drawPlan(p, d, M, y, W(p) - M * 2, H(p) - y - 60)
   }
 
@@ -245,7 +245,14 @@ export const exportPack = async (d: EventDoc, sections: Section[]) => {
     let rowH = 0
     for (const t of tables) {
       const guests = d.guests.filter((g) => g.seat?.itemId === t.id).sort((a, b) => a.seat!.index - b.seat!.index)
-      const h = 26 + Math.max(1, guests.length) * 13 + 8
+      // Name, then what they're eating and need, on as many small lines as it takes.
+      p.setFont('helvetica', 'normal').setFontSize(7.5)
+      const rows = guests.map((g) => {
+        const note = [g.meal, g.dietary, g.needs].map((v) => v?.trim()).filter(Boolean).join(' · ')
+        const notes: string[] = note ? p.splitTextToSize(note, cw - 16) : []
+        return { name: g.name, notes, h: 13 + notes.length * 9 }
+      })
+      const h = 26 + Math.max(13, rows.reduce((n, r) => n + r.h, 0)) + 8
       if (y + h > H(p) - 50) {
         p.addPage('letter', 'landscape')
         y = M
@@ -255,9 +262,14 @@ export const exportPack = async (d: EventDoc, sections: Section[]) => {
       }
       p.setDrawColor(226, 232, 240).roundedRect(x, y, cw, h, 4, 4)
       p.setFont('helvetica', 'bold').setFontSize(10).setTextColor(...INK).text(t.label || 'Table', x + 8, y + 16)
-      p.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...MUTED).text(`${guests.length}/${t.seats}`, x + cw - 8, y + 16, { align: 'right' })
+      p.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...MUTED).text(`${guests.length}/${seatsLocal(t).length}`, x + cw - 8, y + 16, { align: 'right' })
       p.setFontSize(9).setTextColor(...INK)
-      guests.forEach((g, i) => p.text(`${g.name}${g.dietary ? `  (${g.dietary})` : ''}`, x + 8, y + 32 + i * 13, { maxWidth: cw - 16 }))
+      let gy = y + 32
+      for (const r of rows) {
+        p.setFontSize(9).setTextColor(...INK).text(r.name, x + 8, gy, { maxWidth: cw - 16 })
+        r.notes.forEach((l, i) => p.setFontSize(7.5).setTextColor(...MUTED).text(l, x + 8, gy + 9 + i * 9))
+        gy += r.h
+      }
       if (!guests.length) p.setTextColor(...MUTED).text('—', x + 8, y + 32)
       rowH = Math.max(rowH, h)
       col++
@@ -294,8 +306,8 @@ export const exportPack = async (d: EventDoc, sections: Section[]) => {
     table(
       p,
       y,
-      ['Name', 'Group', 'RSVP', 'Dietary', 'Table'],
-      [...d.guests].sort((a, b) => a.name.localeCompare(b.name)).map((g) => [g.name, g.group, g.rsvp, g.dietary, g.seat ? tableName(g.seat.itemId) : '']),
+      ['Name', 'Side & group', 'RSVP', 'Meal', 'Dietary & allergies', 'Access needs', 'Table'],
+      [...d.guests].sort((a, b) => a.name.localeCompare(b.name)).map((g) => [g.name, [g.side, g.group].filter(Boolean).join(' · '), g.rsvp, g.meal ?? '', g.dietary, g.needs ?? '', g.seat ? tableName(g.seat.itemId) : '']),
     )
   }
 
@@ -337,7 +349,7 @@ export const exportPack = async (d: EventDoc, sections: Section[]) => {
       p,
       y,
       ['Supplier', 'Category', 'Status', 'Contact', 'Phone', 'Arrive', 'Quote', 'Paid'],
-      d.suppliers.filter((s) => s.status !== 'declined').map((s) => [s.name, s.category, s.status, s.contact, s.phone, arrives(s), s.quote ? money(s.quote) : '', s.paid ? money(s.paid) : '']),
+      d.suppliers.filter((s) => s.status !== 'declined').map((s) => [s.rule === 'required' ? `${s.name} (venue requires)` : s.name, s.category, s.status, s.contact, s.phone, arrives(s), s.quote ? money(s.quote) : '', s.paid ? money(s.paid) : '']),
     )
   }
 

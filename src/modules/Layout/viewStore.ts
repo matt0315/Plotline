@@ -31,6 +31,9 @@ interface LayoutViewState {
   /** 2D plan or 3D view, and the seat to look from when it was opened that way. */
   mode: '2d' | '3d'
   seatView: { itemId: string; index: number } | null
+  /** Moving chairs one by one: the table being worked on, and the chair picked. */
+  chairEdit: string | null
+  chairSel: number | null
   set: (p: Partial<LayoutViewState>) => void
   select: (ids: string[]) => void
 }
@@ -50,9 +53,11 @@ export const useLayoutView = create<LayoutViewState>((set) => ({
   fillPreview: [],
   mode: '2d',
   seatView: null,
+  chairEdit: null,
+  chairSel: null,
   panel: typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'inspector' : null,
   set: (p) => set(p),
-  select: (selected) => set({ selected }),
+  select: (selected) => set((s) => (s.chairEdit && !(selected.length === 1 && selected[0] === s.chairEdit) ? { selected, chairEdit: null, chairSel: null } : { selected })),
 }))
 
 export const SNAP = 0.25

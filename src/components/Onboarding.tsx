@@ -20,6 +20,21 @@ const TYPES: { id: EventType; icon: React.ReactNode }[] = [
   { id: 'private', icon: <PartyPopper size={20} /> },
 ]
 
+/** Tables to lay out with. Not everyone wants rounds, and venues don't all own the same sizes. */
+const TABLES = [
+  { value: '', label: 'Not sure yet' },
+  { value: 'round-60', label: 'Round 60″ (1.5 m), seats 8' },
+  { value: 'round-66', label: 'Round 66″ (1.7 m), seats 10' },
+  { value: 'round-72', label: 'Round 72″ (1.8 m), seats 12' },
+  { value: 'banquet-6', label: 'Banquet 6 ft (1.8 m), seats 6' },
+  { value: 'banquet-8', label: 'Banquet 8 ft (2.4 m), seats 8' },
+  { value: 'table-square-150', label: 'Square 5 ft (1.5 m), seats 8' },
+  { value: 'table-oval', label: 'Oval 8 ft (2.4 m), seats 8' },
+]
+
+/** Feet in the US and the few places that still build in them; metres elsewhere. */
+const usesFeet = () => /-(US|LR|MM)$/i.test(navigator.language)
+
 const QUICK = [50, 100, 150, 250, 500]
 
 const WHAT_YOU_GET = [
@@ -36,14 +51,25 @@ export const Onboarding = () => {
   const [date, setDate] = useState('')
   const [name, setName] = useState('')
   const [venue, setVenue] = useState<Venue>({ ...DEFAULT_VENUE })
+  const [room, setRoom] = useState('')
+  const [size, setSize] = useState({ w: '', h: '' })
+  const [unit, setUnit] = useState<'ft' | 'm'>(() => (usesFeet() ? 'ft' : 'm'))
+  const [table, setTable] = useState('')
   const [busy, setBusy] = useState(false)
   const [currency, setCurrency] = useState(localCurrency)
   const hasEvents = useEvent((s) => s.events.length > 0)
 
+  const seated = type === 'wedding' || type === 'private'
+
   const build = async (blank = false) => {
     if (!(await canCreateEvent())) return
     setBusy(true)
-    const doc = blank ? blankEvent({ name: name || 'Untitled event', type, guestCount: guests, date, venue, currency }) : generateEvent({ type, name, date, guestCount: guests, venue, currency })
+    const at: Venue = room.trim() && type !== 'festival' ? { ...venue, room: room.trim() } : venue
+    const m = (v: string) => Math.round(Math.max(0, parseFloat(v) || 0) * (unit === 'ft' ? 0.3048 : 1) * 100) / 100
+    // Ignore a half-filled or impossible size rather than drawing a sliver of a room.
+    const real = [m(size.w), m(size.h)].every((v) => v >= 3 && v <= 200) && type !== 'festival' ? { w: m(size.w), h: m(size.h) } : undefined
+    const tableKey = seated && table ? table : undefined
+    const doc = blank ? blankEvent({ name: name || 'Untitled event', type, guestCount: guests, date, venue: at, currency }) : generateEvent({ type, name, date, guestCount: guests, venue: at, currency, room: real, tableKey })
     await createAndOpen(doc)
     track('event_created', blank ? 'blank' : type)
     setBusy(false)
@@ -122,7 +148,43 @@ export const Onboarding = () => {
               <label className="label">4 · Where?</label>
               <VenueSearch value={venue.name} onPick={(p) => setVenue({ name: p.name, address: p.address, lat: p.lat, lng: p.lng, zoom: 18 })} />
               {venue.address && <p className="mt-1.5 truncate text-xs text-slate-500">{venue.address}</p>}
+              {type !== 'festival' && (
+                <>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="text-xs text-slate-500">
+                      Which room or space?
+                      <input className="input mt-1" value={room} placeholder="Grand Ballroom, Salon A, the lawn…" onChange={(e) => setRoom(e.target.value)} />
+                    </label>
+                    <div className="text-xs text-slate-500">
+                      Room size, if you know it
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <input className="input min-w-0 flex-1" type="number" min={0} aria-label="Room width" placeholder="Width" value={size.w} onChange={(e) => setSize({ ...size, w: e.target.value })} />
+                        ×
+                        <input className="input min-w-0 flex-1" type="number" min={0} aria-label="Room depth" placeholder="Depth" value={size.h} onChange={(e) => setSize({ ...size, h: e.target.value })} />
+                        <select className="input w-16 shrink-0 cursor-pointer px-2" aria-label="Units" value={unit} onChange={(e) => setUnit(e.target.value as 'ft' | 'm')}>
+                          <option value="ft">ft</option>
+                          <option value="m">m</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-500">Many venues have several rooms, or walls that move. Not sure? Leave these blank and we’ll mark the room as a guess until you’ve checked with them.</p>
+                </>
+              )}
             </div>
+
+            {seated && (
+              <div>
+                <label className="label">Any tables in mind? (optional)</label>
+                <select className="input max-w-[19rem] cursor-pointer" aria-label="Preferred tables" value={table} onChange={(e) => setTable(e.target.value)}>
+                  {TABLES.map((t) => (
+                    <option key={t.value} value={t.value}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
               <span>Budget in</span>

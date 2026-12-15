@@ -6,13 +6,12 @@ import { snapToRun } from '../../lib/runs'
 import { TENT_TYPES } from '../../data/tents'
 import { regionFor, regionPoly } from '../../lib/fill'
 import { blockedSeats } from '../../lib/sightlines'
-import { clearanceIssues, footprint, hitTest, isRound, pointInPoly, rotate, snap as snapTo, toLocal, toWorld, fmtM, fmtFt, type Pt } from '../../lib/geometry'
+import { clearanceIssues, footprint, hitTest, isRound, isTable, pointInPoly, seatAngle, seatsLocal, CHAIR, rotate, snap as snapTo, toLocal, toWorld, fmtM, fmtFt, type Pt } from '../../lib/geometry'
 import { seatMap } from '../../lib/derived'
-import { FURNITURE_BY_KEY } from '../../data/furniture'
 import { BasePlanImage, Defs, ItemShape, SpaceOutline, drawOrder, planBounds } from './render'
 import { SNAP, useLayoutView, type View } from './viewStore'
 import { decksForSize, stageSize } from '../../lib/staging'
-import { addFurniture, copyItems, deleteItems, duplicateItems, nudge, pasteItems, rotateBy } from './layoutActions'
+import { addFurniture, chairAt, copyItems, deleteItems, duplicateItems, fitGuests, moveChair, nudge, pasteItems, removeChair, rotateBy, turnChair } from './layoutActions'
 import { nearestFreeSeat, seatGuest } from '../Guests/guestActions'
 import { toast } from '../../components/ui'
 
@@ -20,6 +19,7 @@ type Drag =
   | { mode: 'move'; start: Pt; orig: Map<string, Pt>; anchor: string; key: string; moved: boolean }
   | { mode: 'rotate'; id: string; key: string; start: number }
   | { mode: 'resize'; id: string; key: string; orig: LayoutItem; sx: number; sy: number }
+  | { mode: 'chair'; id: string; index: number; key: string; off: Pt; start: Pt; moved: boolean }
   | { mode: 'pan'; startClient: Pt; origView: View }
   | { mode: 'marquee'; start: Pt; now: Pt; additive: boolean }
   | { mode: 'fillrect'; start: Pt; now: Pt }
@@ -69,7 +69,7 @@ const parseLength = (s: string): number | null => {
 export const Canvas = () => {
   const d = useEvent((s) => s.doc)!
   const readOnly = useEvent((s) => s.readOnly)
-  const { view, size, selected, tool, snap, hidden, showSeats, measure, set, select, fill, fillPreview } = useLayoutView()
+  const { view, size, selected, tool, snap, hidden, showSeats, measure, set, select, fill, fillPreview, chairEdit, chairSel } = useLayoutView()
   const basePlan = d.layout.basePlan
   const plan = usePlan(basePlan?.planId)
   const wrap = useRef<HTMLDivElement>(null)
@@ -123,7 +123,7 @@ export const Canvas = () => {
       const it = ordered[i]
       if (hitTest(it, p)) return it
       // Chairs count as part of the table for picking.
-      if (it.seats && (it.kind === 'round-table' || it.kind === 'banquet-table') && pointInPoly(p, footprint(it))) return it
+      if (it.seats && isTable(it) && pointInPoly(p, footprint(it))) return it
     }
     return undefined
   }
@@ -159,6 +159,22 @@ export const Canvas = () => {
         return
       }
       if (readOnly) return
+      // Working on one table's chairs: the keys act on the picked chair, not the table.
+      const { chairEdit, chairSel } = useLayoutView.getState()
+      if (chairEdit) {
+        if (e.key === 'Escape') return set({ chairEdit: null, chairSel: null })
+        const table = getDoc().layout.items.find((i) => i.id === chairEdit)
+        const c = table && chairSel != null ? seatsLocal(table)[chairSel] : undefined
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault()
+          if (c) removeChair(chairEdit, chairSel!)
+          return
+        }
+        if (e.key.toLowerCase() === 'r' && !mod) {
+          if (c) turnChair(chairEdit, chairSel!, Math.round(seatAngle(table!, c) / 15) * 15 + (e.shiftKey ? -15 : 15))
+          return
+        }
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) (e.preventDefault(), deleteItems(sel))
       else if (mod && e.key.toLowerCase() === 'd' && sel.length) (e.preventDefault(), duplicateItems(sel))
       else if (mod && e.key.toLowerCase() === 'c' && sel.length) copyItems(sel)
@@ -235,6 +251,22 @@ export const Canvas = () => {
       drag.current = { mode: 'fillrect', start: p, now: p }
       setMarquee({ a: p, b: p })
       return
+    }
+
+    // Moving one table's chairs.
+    const edit = useLayoutView.getState().chairEdit
+    const table = edit && !readOnly ? getDoc().layout.items.find((i) => i.id === edit) : undefined
+    if (table) {
+      const k = chairAt(table, p)
+      if (k >= 0) {
+        const c = toWorld(table, seatsLocal(table)[k])
+        set({ chairSel: k })
+        drag.current = { mode: 'chair', id: table.id, index: k, key: `chair-${Date.now()}`, off: { x: c.x - p.x, y: c.y - p.y }, start: p, moved: false }
+        return
+      }
+      // Clicks on or beside the table don't grab it by accident; clicking elsewhere finishes.
+      if (hitTest(table, p)) return set({ chairSel: null })
+      set({ chairEdit: null, chairSel: null })
     }
 
     const hit = itemAt(p)
@@ -320,6 +352,12 @@ export const Canvas = () => {
         }, dr.key)
         return
       }
+      case 'chair': {
+        if (!dr.moved && Math.hypot(p.x - dr.start.x, p.y - dr.start.y) * useLayoutView.getState().view.s < 3) return
+        dr.moved = true
+        moveChair(dr.id, dr.index, { x: p.x + dr.off.x, y: p.y + dr.off.y }, dr.key)
+        return
+      }
       case 'rotate': {
         const it = getDoc().layout.items.find((i) => i.id === dr.id)!
         let deg = (Math.atan2(p.y - it.y, p.x - it.x) * 180) / Math.PI + 90
@@ -360,7 +398,7 @@ export const Canvas = () => {
             const s = i.tent.siteId ? d.site.items.find((x) => x.id === i.tent!.siteId) : undefined
             if (s) Object.assign(s, { w, h })
           }
-          if (i.kind === 'banquet-table') i.seats = 2 * Math.max(1, Math.floor(Math.max(w, h) / 0.61))
+          if (i.kind === 'banquet-table' && !i.chairs) i.seats = (i.sides ? 1 : 2) * Math.max(1, Math.floor(Math.max(w, h) / 0.61))
         }, dr.key)
         return
       }
@@ -401,6 +439,12 @@ export const Canvas = () => {
       }
       const inBox = visible.filter((i) => i.x >= x1 && i.x <= x2 && i.y >= y1 && i.y <= y2).map((i) => i.id)
       select(dr.additive ? [...new Set([...selected, ...inBox])] : inBox)
+    }
+    // A table pulled shorter can lose chairs people were sitting on.
+    if (dr.mode === 'resize' && getDoc().guests.some((g) => g.seat?.itemId === dr.id)) {
+      let lost = 0
+      update((d) => void (lost = fitGuests(d, dr.id)), dr.key)
+      if (lost) toast(`${lost} guest${lost === 1 ? '' : 's'} no longer ${lost === 1 ? 'has' : 'have'} a seat there`)
     }
     if (dr.mode === 'measure' && tool === 'calibrate') calibrate()
     if (dr.mode === 'fillrect') {
@@ -454,7 +498,7 @@ export const Canvas = () => {
     setHoverSeat(null)
     const p = world(e.clientX, e.clientY)
     const f = e.dataTransfer.getData('text/furniture')
-    if (f && FURNITURE_BY_KEY[f]) return void addFurniture(f, p)
+    if (f) return void addFurniture(f, p)
     const g = e.dataTransfer.getData('text/guest')
     if (g) {
       const s = nearestFreeSeat(p, g)
@@ -529,8 +573,27 @@ export const Canvas = () => {
 
           {/* Selection */}
           {selItems.map((i) => (
-            <SelectionOutline key={`s-${i.id}`} item={i} px={px} handles={selItems.length === 1 && !readOnly && !i.locked} resizable={!NO_RESIZE.has(i.kind)} />
+            <SelectionOutline key={`s-${i.id}`} item={i} px={px} handles={selItems.length === 1 && !readOnly && !i.locked && chairEdit !== i.id} resizable={!NO_RESIZE.has(i.kind)} />
           ))}
+
+          {/* Chairs of the table being worked on */}
+          {selItems
+            .filter((i) => i.id === chairEdit)
+            .map((i) => (
+              <g key={`c-${i.id}`} transform={`translate(${i.x} ${i.y}) rotate(${i.rotation})`}>
+                {seatsLocal(i).map((c, k) => {
+                  const on = k === chairSel
+                  const h = CHAIR / 2 + 2 * px
+                  return (
+                    <g key={k} transform={`translate(${c.x} ${c.y}) rotate(${seatAngle(i, c)})`} style={{ cursor: 'grab' }}>
+                      <rect x={-h} y={-h} width={h * 2} height={h * 2} rx={0.08} fill={on ? '#4f46e5' : '#6366f1'} fillOpacity={on ? 0.25 : 0.08} stroke="#4f46e5" strokeWidth={(on ? 2 : 1) * px} />
+                      {/* The back of the chair, so you can see which way it faces. */}
+                      <line x1={-CHAIR / 2} x2={CHAIR / 2} y1={-CHAIR / 2} y2={-CHAIR / 2} stroke="#4f46e5" strokeWidth={3 * px} />
+                    </g>
+                  )
+                })}
+              </g>
+            ))}
 
           {marquee && (
             <rect

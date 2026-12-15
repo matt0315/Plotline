@@ -138,6 +138,7 @@
       <ol>
         <li>Open <a href="/">plotlineapp.online</a>.</li>
         <li>Answer four questions: <span class="ui">what kind of event</span> (wedding, corporate, festival or party), <span class="ui">how many guests</span>, <span class="ui">when</span>, and <span class="ui">where</span>. Start typing the venue name or address and pick it from the list.</li>
+        <li>If you know them, add the <span class="ui">room or space</span>, its <span class="ui">size</span> in feet or metres, and the <span class="ui">tables</span> you want. With a real size, we only place tables that fit. Without one, we draw a room to suit your guest count and mark it “size not confirmed” until you’ve checked with the venue.</li>
         <li>Check <span class="ui">Budget in</span>. Plotline picks your local currency, but you can change it.</li>
         <li>Press <span class="ui">Build my plan</span>.</li>
       </ol>
@@ -203,8 +204,19 @@
         <li>Resize by whole decks and set the leg height (200–1200 mm).</li>
         <li>The load list counts the decks, legs, stairs and skirting you need, and Plotline warns you when a stage is high enough to usually need handrails.</li>
       </ul>
+      <h3 id="chairs">Tables and chairs</h3>
+      <p>The library has round, square, oval, banquet, half-moon, serpentine and sweetheart tables. Type any size you like in the Properties panel and turn them to any angle.</p>
+      <ul>
+        <li><b>Chairs on one side:</b> select a straight table and choose <span class="ui">One side only</span>, for a head table facing the room.</li>
+        <li><b>Move chairs:</b> press <span class="ui">Move chairs</span>, then drag any chair. Click one to turn it or remove it, or press <span class="ui">Add a chair</span>. <kbd>R</kbd> turns the picked chair and <kbd>Delete</kbd> removes it.</li>
+        <li><b>Change your mind?</b> <span class="ui">Space them evenly again</span> puts them back.</li>
+        <li>A green dot on a chair means that guest has an access or seating need, such as a wheelchair space or high chair.</li>
+      </ul>
       <h3>Rooms</h3>
-      <p>Your room outline is listed under <span class="ui">Rooms</span> in the Properties panel, where you can rename it and change its width and depth. Add walls, doors, fire exits, pillars and windows from the library.</p>
+      <p>Your room outline is listed under <span class="ui">Rooms</span> in the Properties panel, where you can rename it and change its width and depth. Add walls, movable walls, doors, fire exits, pillars and windows from the library.</p>
+      <p>A dashed orange outline means the size is our guess. Type in the venue’s measurements to confirm it. If tables end up outside the real room, we’ll tell you how many and select them for you.</p>
+      <h3 id="setups">Several setups of the same room</h3>
+      <p>For ballrooms with movable walls, or a wet-weather plan, keep more than one version. With nothing selected, go to <span class="ui">Room setups</span> and press <span class="ui">Copy this into a new setup</span>. Name each one and click to switch. Every setup keeps its own walls, tables and seating. Exports and shared links use the one in use.</p>
       <div class="tip"><b>On a phone:</b> tap <span class="ui">+ Add</span> for the library and the sliders button for Properties. Both open as sheets from the bottom.</div>
     </section>
 
@@ -392,11 +404,12 @@
       <h2>Guests &amp; seating</h2>
       <h3>Add your guests</h3>
       <ul>
-        <li><b>Paste a list:</b> one person per line, optionally with their group and dietary needs after commas.</li>
-        <li><b>Import</b> a CSV from a spreadsheet. Plotline works out which column is which.</li>
+        <li><b>Paste a list:</b> one person per line, optionally with their group after a comma. Or copy whole columns from a spreadsheet, headings included.</li>
+        <li><b>Import</b> a CSV from Excel, Numbers, Google Sheets or your RSVP site. Plotline works out which column is which and shows you before adding anyone. Change any it got wrong. Columns it doesn’t recognise are kept in each guest’s notes.</li>
         <li>Or press <span class="ui">Add guest</span>.</li>
       </ul>
-      <p>Track each guest’s RSVP, group, dietary needs, email, phone and notes.</p>
+      <p>Track each guest’s side (bride, groom or both), group, RSVP, meal choice, dietary needs and allergies, access and seating needs (wheelchair space, high chair and so on), email, phone and notes. The note button on each row opens phone and notes.</p>
+      <div class="tip"><b>Importing again:</b> when meal choices arrive later, import the new list and leave <span class="ui">Update the guests already on your list</span> ticked. It fills in what’s new, adds to dietary and access needs, and never blanks anything.</div>
       <h3>Seat them</h3>
       <ul>
         <li><b>Auto-seat by group</b> fills tables and keeps groups and plus-ones together.</li>
@@ -414,7 +427,7 @@
         <li><span class="ui">Find your seat</span>: guests A–Z with their table, for the entrance board.</li>
         <li><span class="ui">By table</span>: each table with its guests.</li>
         <li><span class="ui">Table cards</span>: one or two per page, for the centrepieces.</li>
-        <li><span class="ui">Caterer sheet</span>: every guest by table, with dietary needs highlighted and a summary.</li>
+        <li><span class="ui">Caterer sheet</span>: every guest by table with their meal, allergies and access needs, plus totals for each. Guests without a table are listed too.</li>
       </ul>
       <h3>Style and paper</h3>
       <ul>
@@ -448,6 +461,9 @@
         <li>Each supplier is linked to its budget line, so quotes and payments flow into the budget.</li>
         <li><span class="ui">Compare</span> shows the quotes in a category side by side against what you budgeted. Choosing one books it and declines the others.</li>
       </ul>
+      <h3>Suppliers your venue requires or prefers</h3>
+      <p>Many venues insist on certain suppliers, or recommend some, and few publish the list. At the top of Suppliers, <span class="ui">Copy questions</span> gives you an email to send them. It asks about the room and its size, movable walls, required suppliers, outside-caterer fees, tables, and access times.</p>
+      <p>When they answer, open a supplier and set <span class="ui">Whose choice?</span> to <i>Venue requires them</i>, <i>Venue recommends them</i> or <i>Our own choice</i>. If you book someone else where the venue requires its own, Plotline warns you.</p>
     </section>
 
     <section id="budget" data-s>
@@ -498,7 +514,7 @@
         <li>floor plan and site map;</li>
         <li>the full run sheet, not just their times;</li>
         <li>load list, for hire companies;</li>
-        <li>dietary needs by table, for caterers. It shows counts only, never guest names;</li>
+        <li>meals, dietary needs, allergies and access needs by table, for caterers. It shows counts only, never guest names;</li>
         <li>contacts, the other suppliers' and crew phone numbers.</li>
       </ul>
       <p>Guest names, the budget, quotes and pay rates are never in a pack. Each pack keeps the same link when you change what's in it, and <span class="ui">Turn off this link</span> stops it working.</p>

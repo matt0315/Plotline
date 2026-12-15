@@ -8,6 +8,23 @@ import { uid } from '../lib/id'
 import { convert } from '../lib/money'
 import { migrate } from './migrate'
 
+/** Set the venue. Its rooms and supplier rules don't carry over from the last one. */
+export const setVenue = (p: { name: string; address: string; lat: number; lng: number }) =>
+  update((d) => {
+    const same = d.venue.name === p.name
+    d.venue = { name: p.name, address: p.address, lat: p.lat, lng: p.lng, zoom: 18, ...(same && d.venue.room ? { room: d.venue.room } : {}) }
+    if (!same) delete d.venueList
+  })
+
+/** Name the ballroom or space, and the room outline with it if that still has our placeholder name. */
+export const setRoom = (room: string) =>
+  update((d) => {
+    const only = d.layout.spaces.length === 1 ? d.layout.spaces[0] : undefined
+    if (only && (only.name === 'Main room' || only.name === d.venue.room)) only.name = room || 'Main room'
+    if (room) d.venue.room = room
+    else delete d.venue.room
+  }, 'venue-room')
+
 /** Free plan holds one event. The single place that rule lives. */
 export const canCreateEvent = async (): Promise<boolean> => {
   const n = (await storage().listEvents()).length

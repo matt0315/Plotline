@@ -10,6 +10,7 @@ import { areaM2, fmtArea, fmtM, fmtFt, pathLengthM, rectLatLngs } from '../../li
 import { tileSource } from '../../lib/tiles'
 import { uid } from '../../lib/id'
 import { VenueSearch } from '../../components/VenueSearch'
+import { setVenue } from '../../store/actions'
 import { Button, IconButton, NumberCell, toast } from '../../components/ui'
 import { LINE_KINDS, linePath, lineSummary, siteLegend } from '../../lib/siteLines'
 import { parseGpx } from '../../lib/gpx'
@@ -488,7 +489,7 @@ export default function SiteMap() {
               autoFocus
               value=""
               onPick={(p) => {
-                update((dd) => void (dd.venue = { name: p.name, address: p.address, lat: p.lat, lng: p.lng, zoom: 18 }))
+                setVenue(p)
                 setFindOpen(false)
               }}
             />

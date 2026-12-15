@@ -8,7 +8,8 @@ import { daysUntil, fmt12 } from '../lib/time'
 import { eventLength, openPositions, relLabel } from '../lib/roster'
 import { StaticPlan } from './Layout/render'
 import { VenueSearch } from '../components/VenueSearch'
-import { Stat, Select } from '../components/ui'
+import { Stat, Select, focusSoon } from '../components/ui'
+import { setRoom, setVenue } from '../store/actions'
 import type { EventType } from '../types/event'
 
 const Card = ({ title, icon, onOpen, children }: { title: string; icon: React.ReactNode; onOpen: () => void; children: React.ReactNode }) => (
@@ -78,10 +79,11 @@ export const Overview = () => {
             options={(Object.keys(EVENT_TEMPLATES) as EventType[]).map((k) => ({ value: k, label: EVENT_TEMPLATES[k].label }))}
             onChange={(v) => update((x) => void (x.type = v))}
           />
-          <div className="flex min-w-0 items-center gap-2">
-            <MapPin size={16} className="shrink-0 text-slate-400" />
+          <div className="flex min-w-0 items-start gap-2">
+            <MapPin size={16} className="mt-2.5 shrink-0 text-slate-400" />
             <div className="min-w-0 flex-1">
-              <VenueSearch value={d.venue.name} onPick={(p) => update((x) => void (x.venue = { name: p.name, address: p.address, lat: p.lat, lng: p.lng, zoom: 18 }))} />
+              <VenueSearch value={d.venue.name} onPick={setVenue} />
+              {d.type !== 'festival' && <input id="venue-room" className="cell mt-1" aria-label="Room or space" placeholder="Which room or space?" value={d.venue.room ?? ''} onChange={(e) => setRoom(e.target.value)} />}
             </div>
           </div>
         </div>
@@ -108,7 +110,7 @@ export const Overview = () => {
             <ul className="space-y-1">
               {steps.map((s, i) => (
                 <li key={i}>
-                  <button onClick={() => go(s.tab)} className="group flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-50">
+                  <button onClick={() => (s.tab === 'overview' ? focusSoon('#venue-room') : go(s.tab))} className="group flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-50">
                     <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
                     <span className="flex-1">{s.text}</span>
                     <ArrowRight size={14} className="mt-0.5 text-slate-300 group-hover:text-brand-600" />

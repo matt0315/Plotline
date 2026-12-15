@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { EventDoc, Guest, LayoutItem, VenuePlan } from '../../../types/event'
-import { isSeating, seatsLocal, tentPoles, toWorld, type Pt } from '../../../lib/geometry'
+import { bodyOutline, isSeating, seatAngle, seatsLocal, tentPoles, toWorld, type Pt } from '../../../lib/geometry'
 import { itemHeight } from '../../../data/library'
 import { seatKey } from '../../../lib/derived'
 
@@ -133,12 +133,8 @@ export const buildScene = (d: EventDoc, plan: VenuePlan | undefined, opts: Build
     if (!isSeating(it)) continue
     seatsLocal(it).forEach((l, i) => {
       // Which way the chair faces, in the table's own frame.
-      let f: Pt
-      if (it.kind === 'round-table') f = { x: -l.x, y: -l.y }
-      else if (it.kind === 'banquet-table') {
-        const long = it.w >= it.h
-        f = long ? (Math.abs(l.y) > it.h / 2 ? { x: 0, y: -Math.sign(l.y) } : { x: -Math.sign(l.x), y: 0 }) : Math.abs(l.x) > it.w / 2 ? { x: -Math.sign(l.x), y: 0 } : { x: 0, y: -Math.sign(l.y) }
-      } else f = { x: 0, y: -1 }
+      const seat = it.kind === 'chair' || it.kind === 'chair-block' ? 180 : seatAngle(it, l)
+      const f: Pt = { x: -Math.sin(rad(seat)), y: Math.cos(rad(seat)) }
       const wf = { x: f.x * Math.cos(rad(it.rotation)) - f.y * Math.sin(rad(it.rotation)), y: f.x * Math.sin(rad(it.rotation)) + f.y * Math.cos(rad(it.rotation)) }
       // Chair front is local −z; turn it to face along wf (plan y is three z).
       chairPlacements.push({ p: toWorld(it, l), yaw: Math.atan2(-wf.x, -wf.y), guest: seats.get(seatKey(it.id, i)) })
@@ -276,6 +272,14 @@ export const buildScene = (d: EventDoc, plan: VenuePlan | undefined, opts: Build
       case 'asset': {
         const round = it.asset?.shape === 'round'
         const H = Math.max(0.02, it.height ?? z)
+        if (it.asset?.shape === 'half' || it.asset?.shape === 'curve') {
+          // Extrude the table top's own outline; the shape is drawn flat, then laid down.
+          const s = new THREE.Shape(bodyOutline(it).map((q) => new THREE.Vector2(q.x, -q.y)))
+          const g = new THREE.ExtrudeGeometry(s, { depth: H, bevelEnabled: false }).rotateX(-Math.PI / 2)
+          group.add(at(mesh(geo(g), mat(color)), c, 0, it.rotation))
+          if (opts.labels && it.label) label(it.label, c, H + 0.5, 0.4)
+          break
+        }
         const key = it.key ?? it.asset?.key ?? ''
         const glow = /uplight|festoon|lamp|chandelier|lighting-tower|moving-head/.test(key)
         const m = round ? mesh(geo(new THREE.CylinderGeometry(0.5, 0.5, H, 28)), mat(color, glow && night ? { emissive: color, emissiveIntensity: 1 } : {})) : box(it.w, H, it.h, color, glow && night ? { emissive: color, emissiveIntensity: 1 } : {})

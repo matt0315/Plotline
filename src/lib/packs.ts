@@ -36,14 +36,15 @@ export const packDoc = (d: EventDoc, p: { audience: PackAudience; opts: PackOpti
     ...d,
     budget: [],
     budgetTarget: 0,
-    // Caterers get dietary needs by seat, never names or contact details.
-    guests: o.dietary ? d.guests.filter((g) => g.rsvp !== 'no').map((g) => ({ ...g, name: '', group: '', email: '', phone: '', notes: '', plusOneOf: undefined })) : [],
+    venueList: undefined,
+    // Caterers get meals, dietary and access needs by seat, never names or contact details.
+    guests: o.dietary ? d.guests.filter((g) => g.rsvp !== 'no').map((g) => ({ ...g, name: '', group: '', side: undefined, email: '', phone: '', notes: '', plusOneOf: undefined })) : [],
     suppliers: d.suppliers
       .filter((s) => s.status !== 'declined')
       .map((s) => {
         const own = s.id === supId
         const show = own || o.contacts
-        return { ...s, contact: show ? s.contact : '', email: show ? s.email : '', phone: show ? s.phone : '', quote: 0, paid: 0, dueDate: '', notes: own ? s.notes : '', budgetLineId: undefined }
+        return { ...s, contact: show ? s.contact : '', email: show ? s.email : '', phone: show ? s.phone : '', quote: 0, paid: 0, dueDate: '', notes: own ? s.notes : '', budgetLineId: undefined, rule: undefined }
       }),
     crew: d.crew.map((c) => {
       const own = ours.has(c.id)
@@ -53,7 +54,8 @@ export const packDoc = (d: EventDoc, p: { audience: PackAudience; opts: PackOpti
     docs: d.docs.filter(mine).map((f) => ({ ...f, responses: [] })),
     schedule: o.run ? d.schedule : d.schedule.filter(forThem),
     // The load list is worked out from the floor plan, so a load-list-only pack still needs its items.
-    layout: o.floor ? d.layout : o.load ? { spaces: d.layout.spaces, items: d.layout.items } : { spaces: [], items: [] },
+    // Only the room setup in use; the alternatives are the organiser's working.
+    layout: o.floor ? { ...d.layout, setups: undefined } : o.load ? { spaces: d.layout.spaces, items: d.layout.items } : { spaces: [], items: [] },
     // Without the site map they still get told where their own spot is.
     site: o.site ? d.site : { items: d.site.items.filter((i) => supId && i.supplierId === supId), zones: [], measures: [], lines: [] },
   }
@@ -81,12 +83,13 @@ const publicDoc = (d: EventDoc, o: PackOptions): EventDoc => ({
   budgetTarget: 0,
   guests: [],
   suppliers: [],
+  venueList: undefined,
   crew: [],
   shifts: [],
   docs: [],
   tablePlan: undefined,
   schedule: o.run ? d.schedule.filter(duringEvent(d)).map((s) => ({ ...s, owner: '', notes: '' })) : [],
-  layout: o.floor ? d.layout : { spaces: [], items: [] },
+  layout: o.floor ? { ...d.layout, setups: undefined, setup: undefined } : { spaces: [], items: [] },
   site: o.site
     ? {
         ...d.site,

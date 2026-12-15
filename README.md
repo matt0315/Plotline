@@ -22,6 +22,8 @@ Built as a faster, simpler competitor to GoodEvent. GoodEvent sells seven separa
   - **Request an item:** send a name, its size and up to 3 photos. A stand-in goes on your plan straight away. Read requests with `npm run requests`.
 - **Marquees and structures.** Frame, clearspan, pole, sailcloth, stretch and tipi tents in standard spans and whole bays, with walls, doorways and every leg and pole. Poles are solid, so a table on one gets flagged. Link a marquee to the site map and it keeps the same size there. The load list counts tents, sidewall metres and weights.
 - **Fill an area.** Press F, then drag out an area or click inside a marquee or room. Choose rounds, trestle runs, theatre rows or cocktail tables and a spacing, and see the result before placing it. It keeps walkways, exits, a gap in front of the stage, and poles clear.
+- **Tables and chairs.** Round, square, oval, banquet, half-moon, serpentine and sweetheart tables at any size and angle. Chairs space themselves, sit along one side, or move one at a time.
+- **Room setups.** Keep several versions of a room (airwalls open or closed, wet weather), each with its own tables and seating. A room drawn from the guest count is marked as unconfirmed until you enter its real size.
 - **Capacity guide.** Each room and marquee shows its area, rough capacity by layout, and whether its exits cover the people seated (number of exits, and 5 mm of exit width per person). Shortfalls appear in the inspector and in What's next.
 - **3D.**
   - Orbit round the plan or walk through it, in day, golden-hour or night lighting. Marquee roofs and room walls can be solid, see-through or hidden.
@@ -35,13 +37,13 @@ Built as a faster, simpler competitor to GoodEvent. GoodEvent sells seven separa
   - **Capacity by area:** say what a zone is for (standing crowd, seated, picnic, queue, camping, parking) and it shows how many people, pitches or cars it holds. What's next warns when crowd areas hold fewer than you expect.
   - **Rows, notes and arrows:** repeat a stall or toilet block in a numbered row, add notes to any item, drop text notes, and draw flow arrows.
   - **Whose spot:** link an item to a supplier and their pack shows where they set up.
-- **Guests.** Paste a list or import a CSV (columns are detected automatically). Track RSVPs, groups, dietary needs and plus-ones. Seat guests by dragging, or auto-seat by group.
+- **Guests.** Paste a list or import a CSV. Columns are matched automatically and shown for checking first, unknown ones go to notes, and importing again updates people already listed. Track side, group, RSVP, meal choice, dietary needs and allergies, access and seating needs, and plus-ones. Seat guests by dragging, or auto-seat by group.
 - **Table plan designer.** Print a guest-facing seating plan with a live preview:
-  - Layouts: "find your seat" A–Z board, by table, table cards (one or two per page), or a caterer sheet with dietary needs.
+  - Layouts: "find your seat" A–Z board, by table, table cards (one or two per page), or a caterer sheet with meals, allergies, access needs and totals.
   - Six font styles built from embedded Google Fonts (Playfair, Cormorant, Great Vibes and more), or pick the heading and name fonts and an accent colour yourself.
   - Paper from A4/Letter up to A1 and 24 × 36″ posters. Names auto-size to fit one sheet.
 - **Run sheet.** Split into set-up, event and pack-down. Handles overnight builds. "Shift this and everything after" moves the rest of the day when things slip.
-- **Suppliers.** Group by category and compare quotes side by side against the budget. Choosing one books it and declines the others.
+- **Suppliers.** Group by category and compare quotes side by side against the budget. Choosing one books it and declines the others. Mark who the venue requires or recommends, with a warning if you book against its rules, and a ready-made list of questions to send the venue.
 - **Budget.** Shows target, forecast, committed, paid and due, with a category breakdown. Each event can be planned in any of 28 currencies. Switching currency can convert every amount (budget, quotes, payments, crew rates) at an approximate rate, or keep the numbers. The subscription is always billed in USD.
 - **Docs.** A form builder with 7 safety and ops templates. Forms support photo capture and on-screen signatures. You can get a crew QR link (no login needed), a CSV of responses, and PDFs.
 - **Crew roster.** Plan who does what and when, before, during and after the event: site prep and lawn mowing days out, marquee builds, bump in, table and equipment setup, lighting, service, bar, security, pack down, bump out and cleaners.

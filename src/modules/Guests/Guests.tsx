@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Upload, ClipboardPaste, Trash2, UserPlus, Search, Users, Download, Wand2, Armchair } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Plus, Upload, ClipboardPaste, Trash2, UserPlus, Search, Users, Download, Wand2, Armchair, StickyNote } from 'lucide-react'
 import type { Guest, Rsvp } from '../../types/event'
 import { useEvent, update } from '../../store/event'
 import { useUI } from '../../store/ui'
-import { isSeating } from '../../lib/geometry'
-import { seatingStats } from '../../lib/derived'
+import { isSeating, seatsLocal } from '../../lib/geometry'
+import { mealCounts, seatingStats } from '../../lib/derived'
 import { download, slug } from '../../lib/share'
-import { autoSeat, newGuest, parseGuests, seatGuest } from './guestActions'
+import { autoSeat, importGuests, newGuest, seatGuest } from './guestActions'
+import { buildGuests, columnsOf, decodeFile, isPlainList, matchColumns, readSheet, type Sheet } from './importGuests'
+import { ImportGuests } from './ImportDialog'
 import { Button, Cell, Empty, IconButton, Modal, PageHeader, Select, toast, focusSoon } from '../../components/ui'
-import { track } from '../../lib/track'
 
 const RSVP_TEXT: Record<Rsvp, string> = { yes: 'text-emerald-700 font-medium', no: 'text-red-600', maybe: 'text-amber-700', pending: 'text-slate-500' }
 const RSVPS: { value: Rsvp; label: string }[] = [
@@ -17,6 +18,8 @@ const RSVPS: { value: Rsvp; label: string }[] = [
   { value: 'maybe', label: 'Maybe' },
   { value: 'no', label: 'Declined' },
 ]
+
+const NEEDS = ['Wheelchair space', 'High chair', 'Booster seat', 'Step-free access', 'Near the exit', 'Near the toilets', 'Hearing loop', 'Service animal']
 
 type Filter = 'all' | Rsvp | 'unseated'
 
@@ -28,8 +31,8 @@ const edit = (id: string, field: keyof Guest, value: string) =>
 
 const toCsv = (guests: Guest[], tableName: (id: string) => string) => {
   const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
-  const rows = [['Name', 'Group', 'RSVP', 'Dietary', 'Email', 'Phone', 'Table', 'Notes']]
-  for (const g of guests) rows.push([g.name, g.group, g.rsvp, g.dietary, g.email, g.phone, g.seat ? tableName(g.seat.itemId) : '', g.notes])
+  const rows = [['Name', 'Side', 'Group', 'RSVP', 'Meal', 'Dietary & allergies', 'Access & seating needs', 'Email', 'Phone', 'Table', 'Notes']]
+  for (const g of guests) rows.push([g.name, g.side ?? '', g.group, g.rsvp, g.meal ?? '', g.dietary, g.needs ?? '', g.email, g.phone, g.seat ? tableName(g.seat.itemId) : '', g.notes])
   return rows.map((r) => r.map(esc).join(',')).join('\n')
 }
 
@@ -41,6 +44,8 @@ export default function Guests() {
   const [filter, setFilter] = useState<Filter>('all')
   const [paste, setPaste] = useState(false)
   const [pasted, setPasted] = useState('')
+  const [details, setDetails] = useState<string | null>(null)
+  const [sheet, setSheet] = useState<Sheet | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const st = seatingStats(d)
 
@@ -49,7 +54,7 @@ export default function Guests() {
   const groups = useMemo(() => [...new Set(d.guests.map((g) => g.group).filter(Boolean))].sort(), [d.guests])
 
   const list = d.guests.filter((g) => {
-    if (q && !`${g.name} ${g.group} ${g.email} ${g.dietary}`.toLowerCase().includes(q.toLowerCase())) return false
+    if (q && !`${g.name} ${g.side ?? ''} ${g.group} ${g.email} ${g.meal ?? ''} ${g.dietary} ${g.needs ?? ''}`.toLowerCase().includes(q.toLowerCase())) return false
     if (filter === 'unseated') return !g.seat && g.rsvp !== 'no'
     if (filter !== 'all') return g.rsvp === filter
     return true
@@ -69,12 +74,19 @@ export default function Guests() {
   }
 
   const importText = (text: string) => {
-    const guests = parseGuests(text)
-    if (!guests.length) return toast('No names found')
-    update((x) => void x.guests.push(...guests))
-    track('guests_import')
-    toast(`Added ${guests.length} guest${guests.length === 1 ? '' : 's'}`)
+    const s = readSheet(text)
+    const cols = columnsOf(s)
+    const map = matchColumns(cols, s.head >= 0)
+    if (!cols.length) return toast('No names found')
+    // Anything more than names and groups gets checked first, so nothing lands in the wrong place.
+    if (!isPlainList(s, map) || d.guests.length) return setSheet(s)
+    const { added } = importGuests(buildGuests(cols, map).list, false)
+    toast(`Added ${added} guest${added === 1 ? '' : 's'}`)
   }
+
+  const meals = mealCounts(d.guests)
+  const side = d.type === 'wedding' || d.guests.some((g) => g.side)
+  const sides = useMemo(() => [...new Set(['Bride', 'Groom', 'Both', ...d.guests.map((g) => g.side ?? '').filter(Boolean)])], [d.guests])
 
   const counts: Record<Filter, number> = {
     all: d.guests.length,
@@ -85,6 +97,15 @@ export default function Guests() {
     unseated: st.unseated,
   }
 
+  // How many the paste box would add, when it's a plain list that needs no checking.
+  const plain = useMemo(() => {
+    if (!paste || d.guests.length) return 0
+    const s = readSheet(pasted)
+    const cols = columnsOf(s)
+    const map = matchColumns(cols, s.head >= 0)
+    return isPlainList(s, map) ? buildGuests(cols, map).list.length : 0
+  }, [paste, pasted, d.guests.length])
+
   return (
     <div>
       <PageHeader
@@ -93,7 +114,7 @@ export default function Guests() {
         actions={
           !readOnly && (
             <>
-              <Button onClick={() => download(new Blob([toCsv(d.guests, tableName)], { type: 'text/csv' }), `${slug(d.name)}-guests.csv`)} disabled={!d.guests.length}>
+              <Button onClick={() => download(new Blob(['\ufeff', toCsv(d.guests, tableName)], { type: 'text/csv;charset=utf-8' }), `${slug(d.name)}-guests.csv`)} disabled={!d.guests.length}>
                 <Download size={16} /> CSV
               </Button>
               <Button onClick={() => useUI.getState().set({ tablePlanOpen: true })} disabled={!st.seated}>
@@ -120,7 +141,7 @@ export default function Guests() {
         onChange={async (e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) importText(await f.text())
+          if (f) importText(await decodeFile(f))
         }}
       />
 
@@ -129,7 +150,7 @@ export default function Guests() {
           <Empty
             icon={<Users />}
             title="Add your guest list"
-            body="Paste names from a spreadsheet or email — one per line, optionally with a group after a comma. Or import a CSV."
+            body="Paste names from a spreadsheet or email, one per line. Or import a CSV with meal choices, allergies, bride’s or groom’s side and wheelchair or high chair needs. You check each column before it’s added."
             action={
               !readOnly && (
                 <div className="flex gap-2">
@@ -177,29 +198,60 @@ export default function Guests() {
               <option key={g} value={g} />
             ))}
           </datalist>
+          <datalist id="sides">
+            {sides.map((s) => (
+              <option key={s} value={s} />
+            ))}
+          </datalist>
+          <datalist id="meals">
+            {meals.list.map(([m]) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+          <datalist id="needs">
+            {NEEDS.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+
+          {meals.list.length > 0 && (
+            <p className="mb-3 text-sm text-slate-600">
+              <span className="font-medium text-slate-800">Meals:</span> {meals.list.map(([m, n]) => `${m} ${n}`).join(' · ')}
+              {meals.none > 0 && <span className="text-amber-700"> · {meals.none} not chosen</span>}
+            </p>
+          )}
 
           <div className="card overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
+            <table className="w-full min-w-[1120px] table-fixed text-sm">
               <thead className="border-b border-slate-200 text-left text-xs text-slate-500">
                 <tr>
-                  <th className="w-[22%] px-3 py-2 font-medium">Name</th>
-                  <th className="w-[14%] px-3 py-2 font-medium">Group</th>
-                  <th className="w-[12%] px-3 py-2 font-medium">RSVP</th>
-                  <th className="w-[14%] px-3 py-2 font-medium">Dietary</th>
-                  <th className="w-[18%] px-3 py-2 font-medium">Email</th>
-                  <th className="w-[14%] px-3 py-2 font-medium">Table</th>
-                  <th className="w-[6%]" />
+                  <th className="w-[14%] px-3 py-2 font-medium">Name</th>
+                  {side && <th className="w-[8%] px-3 py-2 font-medium">Side</th>}
+                  <th className="w-[12%] px-3 py-2 font-medium">Group</th>
+                  <th className="w-[11%] px-3 py-2 font-medium">RSVP</th>
+                  <th className="w-[10%] px-3 py-2 font-medium">Meal</th>
+                  <th className="w-[13%] px-3 py-2 font-medium">Dietary & allergies</th>
+                  <th className="w-[11%] px-3 py-2 font-medium">Access needs</th>
+                  <th className="w-[9%] px-3 py-2 font-medium">Email</th>
+                  <th className="w-[12%] px-3 py-2 font-medium">Table</th>
+                  <th className="w-24" />
                 </tr>
               </thead>
               <tbody className={readOnly ? 'pointer-events-none' : ''}>
                 {list.map((g) => (
-                  <tr key={g.id} id={`row-${g.id}`} className={`group border-b border-slate-100 last:border-0 ${focusId === g.id ? 'bg-brand-50' : ''}`}>
+                  <Fragment key={g.id}>
+                  <tr id={`row-${g.id}`} className={`group border-b border-slate-100 last:border-0 ${focusId === g.id ? 'bg-brand-50' : ''}`}>
                     <td className="px-1 py-0.5">
                       <div className="flex items-center">
                         {g.plusOneOf && <span className="pl-2 text-xs text-slate-400">+1</span>}
                         <Cell value={g.name} placeholder="Name" onChange={(v) => edit(g.id, 'name', v)} />
                       </div>
                     </td>
+                    {side && (
+                      <td className="px-1">
+                        <input className="cell" list="sides" value={g.side ?? ''} placeholder="—" onChange={(e) => edit(g.id, 'side', e.target.value)} />
+                      </td>
+                    )}
                     <td className="px-1">
                       <input className="cell" list="groups" value={g.group} placeholder="—" onChange={(e) => edit(g.id, 'group', e.target.value)} />
                     </td>
@@ -207,7 +259,13 @@ export default function Guests() {
                       <Select value={g.rsvp} options={RSVPS} onChange={(v) => edit(g.id, 'rsvp', v)} className={RSVP_TEXT[g.rsvp]} />
                     </td>
                     <td className="px-1">
+                      <input className="cell" list="meals" value={g.meal ?? ''} placeholder="—" onChange={(e) => edit(g.id, 'meal', e.target.value)} />
+                    </td>
+                    <td className="px-1" title={g.dietary}>
                       <Cell value={g.dietary} placeholder="—" onChange={(v) => edit(g.id, 'dietary', v)} />
+                    </td>
+                    <td className="px-1" title={g.needs}>
+                      <input className="cell" list="needs" value={g.needs ?? ''} placeholder="—" onChange={(e) => edit(g.id, 'needs', e.target.value)} />
                     </td>
                     <td className="px-1">
                       <Cell value={g.email} placeholder="—" type="email" onChange={(v) => edit(g.id, 'email', v)} />
@@ -221,7 +279,7 @@ export default function Guests() {
                           const t = tables.find((x) => x.id === e.target.value)
                           if (!t) return seatGuest(g.id, undefined)
                           const taken = new Set(d.guests.filter((o) => o.id !== g.id && o.seat?.itemId === t.id).map((o) => o.seat!.index))
-                          const idx = [...Array(t.seats).keys()].find((i) => !taken.has(i))
+                          const idx = seatsLocal(t).map((_, i) => i).find((i) => !taken.has(i))
                           if (idx === undefined) return toast(`${t.label || 'That table'} is full`)
                           seatGuest(g.id, { itemId: t.id, index: idx })
                         }}
@@ -231,25 +289,53 @@ export default function Guests() {
                           const used = d.guests.filter((o) => o.seat?.itemId === t.id).length
                           return (
                             <option key={t.id} value={t.id}>
-                              {t.label || 'Table'} ({used}/{t.seats})
+                              {t.label || 'Table'} ({used}/{seatsLocal(t).length})
                             </option>
                           )
                         })}
                       </select>
                     </td>
                     <td className="px-1">
-                      <div className="flex justify-end opacity-0 transition group-hover:opacity-100 max-sm:opacity-100">
+                      <div className="flex justify-end">
+                        <IconButton
+                          title={g.notes ? `Notes: ${g.notes}` : 'Phone and notes'}
+                          aria-label={`Phone and notes for ${g.name || 'guest'}`}
+                          active={details === g.id}
+                          className={g.notes ? 'text-amber-600' : 'opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100'}
+                          onClick={() => setDetails(details === g.id ? null : g.id)}
+                        >
+                          <StickyNote size={15} />
+                        </IconButton>
+                        <div className="flex opacity-0 transition group-hover:opacity-100 max-sm:opacity-100">
                         {!g.plusOneOf && (
-                          <IconButton title="Add plus-one" onClick={() => add({ name: `Guest of ${g.name.split(' ')[0] || 'guest'}`, group: g.group, plusOneOf: g.id, rsvp: g.rsvp })}>
+                          <IconButton title="Add plus-one" onClick={() => add({ name: `Guest of ${g.name.split(' ')[0] || 'guest'}`, group: g.group, ...(g.side ? { side: g.side } : {}), plusOneOf: g.id, rsvp: g.rsvp })}>
                             <UserPlus size={15} />
                           </IconButton>
                         )}
                         <IconButton title="Remove" onClick={() => update((x) => void (x.guests = x.guests.filter((y) => y.id !== g.id)))}>
                           <Trash2 size={15} />
                         </IconButton>
+                        </div>
                       </div>
                     </td>
                   </tr>
+                  {details === g.id && (
+                    <tr className="border-b border-slate-100 bg-slate-50/60">
+                      <td colSpan={side ? 10 : 9} className="px-4 py-3">
+                        <div className="flex max-w-2xl gap-4">
+                          <label className="w-48 shrink-0 text-xs text-slate-500">
+                            Phone
+                            <input className="input mt-1" type="tel" value={g.phone} onChange={(e) => edit(g.id, 'phone', e.target.value)} />
+                          </label>
+                          <label className="flex-1 text-xs text-slate-500">
+                            Notes
+                            <textarea className="input mt-1 h-16" value={g.notes} onChange={(e) => edit(g.id, 'notes', e.target.value)} />
+                          </label>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -263,6 +349,8 @@ export default function Guests() {
         </>
       )}
 
+      {sheet && <ImportGuests sheet={sheet} onClose={() => setSheet(null)} />}
+
       <Modal
         open={paste}
         onClose={() => setPaste(false)}
@@ -272,23 +360,23 @@ export default function Guests() {
             <Button onClick={() => setPaste(false)}>Cancel</Button>
             <Button
               variant="primary"
-              disabled={!parseGuests(pasted).length}
+              disabled={!pasted.trim()}
               onClick={() => {
                 importText(pasted)
                 setPasted('')
                 setPaste(false)
               }}
             >
-              Add {parseGuests(pasted).length || ''} guests
+              {plain ? `Add ${plain} guest${plain === 1 ? '' : 's'}` : 'Next'}
             </Button>
           </>
         }
       >
-        <p className="mb-2 text-sm text-slate-600">One guest per line. Add a group after a comma if you like. Spreadsheet columns with a header row work too.</p>
+        <p className="mb-2 text-sm text-slate-600">One guest per line. Add a group after a comma if you like. Or copy whole columns from a spreadsheet, headings included: meals, allergies, sides and access needs all come across.</p>
         <textarea
           autoFocus
           className="input h-56 font-mono text-xs"
-          placeholder={'Alex Rivera, Bride family\nSam Chen, Bride family\nJordan Lee, College friends, jordan@email.com, yes'}
+          placeholder={'Alex Rivera, Bride’s family\nSam Chen, Bride’s family\nJordan Lee, College friends'}
           value={pasted}
           onChange={(e) => setPasted(e.target.value)}
         />

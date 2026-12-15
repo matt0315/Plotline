@@ -72,6 +72,7 @@ export const FURNITURE: FurnitureDef[] = [
   { key: 'photobooth', kind: 'photobooth', name: 'Photo booth', group: 'Entertainment', w: 2.5, h: 2.5, seats: 0, layer: 'furniture', color: '#fecdd3', resizable: true },
 
   { key: 'wall', kind: 'wall', name: 'Wall', group: 'Structure', w: 5, h: 0.15, seats: 0, layer: 'structure', color: '#334155', resizable: true },
+  { key: 'airwall', kind: 'wall', name: 'Movable wall (airwall)', group: 'Structure', w: 6, h: 0.1, seats: 0, layer: 'structure', color: '#0891b2', resizable: true, tags: 'partition divider operable folding ballroom' },
   { key: 'door', kind: 'door', name: 'Door', group: 'Structure', w: 1, h: 0.15, seats: 0, layer: 'structure', color: '#94a3b8', resizable: true },
   { key: 'exit', kind: 'exit', name: 'Fire exit', group: 'Structure', w: 1.2, h: 0.2, seats: 0, layer: 'structure', color: '#16a34a', resizable: true },
   { key: 'pillar', kind: 'pillar', name: 'Pillar', group: 'Structure', w: 0.5, h: 0.5, seats: 0, layer: 'structure', color: '#64748b' },

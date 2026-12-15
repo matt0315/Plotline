@@ -62,6 +62,19 @@ export interface LayoutItem {
   key?: string
   /** Marquees: w is the span (width), h the length along the bays. */
   tent?: TentSpec
+  /** Straight tables: chairs along one long side only (head and sweetheart tables). Missing = both sides. */
+  sides?: 'one'
+  /** Chairs placed by hand, in the table's own frame. Missing = spaced automatically from `seats`. */
+  chairs?: PlacedChair[]
+  /** Table size (w, h) when the chairs were placed, so they keep their distance if it's resized. */
+  chairsFor?: [number, number]
+}
+
+/** A chair moved by hand. x/y from the table's centre, metres; `a` turns it (0 = facing +y), otherwise it faces the table. */
+export interface PlacedChair {
+  x: number
+  y: number
+  a?: number
 }
 
 export type TentType = 'frame' | 'clearspan' | 'pole' | 'sailcloth' | 'stretch' | 'tipi'
@@ -91,9 +104,12 @@ export interface AssetRef {
   key?: string
   kitId?: string
   name: string
-  shape: 'rect' | 'round'
+  /** 'half' is a half-moon (flat edge at the top), 'curve' a serpentine: a quarter ring, bowed upwards. */
+  shape: 'rect' | 'round' | 'half' | 'curve'
   /** Lucide icon name drawn inside the footprint. */
   icon?: string
+  /** A table you can seat people at. */
+  table?: boolean
 }
 
 /** One thing in a user's own kit: a custom item they can place, or their stock and hire price for a library item. */
@@ -136,6 +152,19 @@ export interface Space {
   y: number
   w: number
   h: number
+  /** Drawn from the guest count, not a real measurement, until someone confirms the size. */
+  guess?: boolean
+}
+
+/** One way of setting the room: walls open, half the ballroom, the wet-weather plan. The one in use lives in `layout` itself. */
+export interface RoomSetup {
+  id: ID
+  name: string
+  spaces: Space[]
+  items: LayoutItem[]
+  basePlan?: BasePlanPlacement
+  /** Who sat where in this setup, by guest id. */
+  seats: Record<ID, Seat>
 }
 
 export interface BasePlanPlacement {
@@ -236,8 +265,15 @@ export interface Guest {
   id: ID
   name: string
   group: string
+  /** Whose guest: bride's side, groom's side, both. */
+  side?: string
   rsvp: Rsvp
+  /** What they chose to eat. */
+  meal?: string
+  /** Dietary needs and allergies. */
   dietary: string
+  /** Wheelchair space, high chair and other accommodations. */
+  needs?: string
   email: string
   phone: string
   notes: string
@@ -281,7 +317,11 @@ export interface Supplier {
   departureDay?: number
   notes: string
   budgetLineId?: ID
+  /** Whose pick they are: some venues insist on, or recommend, their own suppliers. */
+  rule?: SupplierRule
 }
+
+export type SupplierRule = 'required' | 'preferred' | 'ours'
 
 export interface BudgetLine {
   id: ID
@@ -374,6 +414,8 @@ export interface Venue {
   lat: number
   lng: number
   zoom: number
+  /** Which ballroom, salon or lawn. One venue often has several. */
+  room?: string
 }
 
 export type TablePlanLayout = 'alpha' | 'tables' | 'cards' | 'caterer'
@@ -392,6 +434,8 @@ export interface TablePlanStyle {
   subtitle: string
   note: string
   dietary: boolean
+  /** Show meal choices beside names. */
+  meals?: boolean
   sortBy: 'first' | 'last'
   cardsPerPage: 1 | 2
 }
@@ -411,10 +455,22 @@ export interface EventDoc {
   venue: Venue
 
   site: { items: SiteItem[]; zones: Zone[]; measures: Measure[]; lines: SiteLine[]; overlay?: SiteOverlay }
-  layout: { spaces: Space[]; items: LayoutItem[]; basePlan?: BasePlanPlacement }
+  layout: {
+    spaces: Space[]
+    items: LayoutItem[]
+    basePlan?: BasePlanPlacement
+    /** Name and id of the room setup in use, once there's more than one. */
+    setup?: { id: ID; name: string }
+    /** The other setups, kept for switching back to. */
+    setups?: RoomSetup[]
+    /** Table to add by default, chosen at setup. */
+    tableKey?: string
+  }
   guests: Guest[]
   schedule: ScheduleItem[]
   suppliers: Supplier[]
+  /** Have we asked the venue which suppliers it requires or prefers? Missing = not yet. */
+  venueList?: 'asked' | 'got' | 'none'
   docs: DocForm[]
   crew: CrewMember[]
   shifts: Shift[]

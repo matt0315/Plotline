@@ -1,8 +1,8 @@
 import { CalendarDays, ClipboardList, FileCheck2, LayoutGrid, MapPin, Map as MapIcon, Navigation, Phone, Clock, Utensils, Users } from 'lucide-react'
-import type { EventDoc } from '../../types/event'
+import type { EventDoc, Guest } from '../../types/event'
 import { useEvent } from '../../store/event'
 import { useUI } from '../../store/ui'
-import { loadList, runDays, runSheet, type RunRow } from '../../lib/derived'
+import { loadList, mealCounts, runDays, runSheet, type RunRow } from '../../lib/derived'
 import { namesThem, packShifts, packSpots } from '../../lib/packs'
 import { dateLabel, dayTitle, eventLength } from '../../lib/roster'
 import { fmt12 } from '../../lib/time'
@@ -18,12 +18,12 @@ const Card = ({ icon, title, children }: { icon: React.ReactNode; title: string;
   </section>
 )
 
-/** Dietary needs per table, without names. */
-const dietaryByTable = (d: EventDoc) => {
+/** Meals, dietary or access needs per table, without names. */
+const byTable = (d: EventDoc, of: (g: Guest) => string | undefined) => {
   const tables = new Map<string, Map<string, number>>()
   const label = (id?: string) => (id ? d.layout.items.find((i) => i.id === id)?.label || 'Unnamed table' : 'Not seated yet')
   for (const g of d.guests) {
-    const diet = g.dietary.trim()
+    const diet = of(g)?.trim()
     if (!diet) continue
     const t = label(g.seat?.itemId)
     const m = tables.get(t) ?? new Map<string, number>()
@@ -62,7 +62,16 @@ export default function PackHome() {
     ...d.suppliers.filter((s) => s.phone || s.contact).map((s) => ({ id: s.id, name: s.contact || s.name, what: s.name && s.contact ? `${s.name} · ${s.category}` : s.category, phone: s.phone })),
     ...d.crew.filter((c) => c.phone).map((c) => ({ id: c.id, name: c.name, what: c.role, phone: c.phone })),
   ]
-  const diet = o.dietary ? dietaryByTable(d) : []
+  const meals = mealCounts(d.guests)
+  const tables = (
+    [
+      ['Meals by table', (g) => g.meal],
+      ['Dietary needs and allergies', (g) => g.dietary],
+      ['Access and seating needs', (g) => g.needs],
+    ] as [string, (g: Guest) => string | undefined][]
+  )
+    .map(([title, of]) => ({ title, rows: o.dietary ? byTable(d, of) : [] }))
+    .filter((t) => t.rows.length)
   const load = o.load ? loadList(d) : []
   const range = days.length > 1 && d.date ? `${dateLabel(d.date, days[0])} – ${dateLabel(d.date, days[days.length - 1])}` : d.date ? dateLabel(d.date, 0) : ''
 
@@ -82,7 +91,7 @@ export default function PackHome() {
           {(v.name || v.address) && (
             <span className="flex items-center gap-1.5">
               <MapPin size={15} className="text-slate-400" />
-              {[v.name, v.address].filter(Boolean).join(', ')}
+              {[v.name, v.room, v.address].filter(Boolean).join(', ')}
             </span>
           )}
         </div>
@@ -188,19 +197,27 @@ export default function PackHome() {
       )}
 
       {o.dietary && (
-        <Card icon={<Utensils size={15} />} title="Dietary needs by table">
-          {diet.length ? (
-            <ul className="divide-y divide-slate-100 text-sm">
-              {diet.map(([table, m]) => (
-                <li key={table} className="flex gap-3 py-1.5">
-                  <span className="w-32 shrink-0 font-medium">{table}</span>
-                  <span className="text-slate-600">{[...m.entries()].map(([k, n]) => `${n} × ${k}`).join(' · ')}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-slate-500">No dietary needs recorded yet.</p>
+        <Card icon={<Utensils size={15} />} title="Meals, dietary and access needs">
+          {meals.list.length > 0 && (
+            <p className="mb-3 text-sm">
+              <span className="font-medium">Total:</span> {meals.list.map(([m, n]) => `${n} × ${m}`).join(' · ')}
+              {meals.none > 0 && <span className="text-amber-700"> · {meals.none} not chosen yet</span>}
+            </p>
           )}
+          {tables.map((t) => (
+            <div key={t.title} className="mb-3">
+              <h3 className="text-xs font-semibold text-slate-500">{t.title}</h3>
+              <ul className="divide-y divide-slate-100 text-sm">
+                {t.rows.map(([table, m]) => (
+                  <li key={table} className="flex gap-3 py-1.5">
+                    <span className="w-32 shrink-0 font-medium">{table}</span>
+                    <span className="text-slate-600">{[...m.entries()].map(([k, n]) => `${n} × ${k}`).join(' · ')}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {!tables.length && <p className="text-sm text-slate-500">No meals, dietary or access needs recorded yet.</p>}
           <p className="mt-2 text-xs text-slate-400">{d.guests.length} guests attending or still to reply.</p>
         </Card>
       )}

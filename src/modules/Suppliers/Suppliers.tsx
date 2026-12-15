@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Plus, Trash2, ChevronDown, ChevronRight, Wallet, Check, Scale, Store, Phone, Mail, HardHat, Package } from 'lucide-react'
-import type { Supplier, SupplierStatus } from '../../types/event'
+import { Plus, Trash2, ChevronDown, ChevronRight, Wallet, Check, Scale, Store, Phone, Mail, HardHat, Package, Copy, AlertTriangle } from 'lucide-react'
+import type { EventDoc, Supplier, SupplierRule, SupplierStatus } from '../../types/event'
 import { useEvent, update, useMoney } from '../../store/event'
 import { useUI } from '../../store/ui'
 import { dayTitle, eventLength, newShift, relLabel, sortShifts } from '../../lib/roster'
 import { addMinutes, fmt12 } from '../../lib/time'
 import { sectionColor } from '../../data/roster'
+import { ruleClashes } from '../../lib/derived'
+import { venueQuestions } from '../../lib/venueQuestions'
 import { choose, linkToBudget, newSupplier, SUPPLIER_CATEGORIES } from './supplierActions'
-import { Button, Cell, Empty, IconButton, Modal, NumberCell, PageHeader, Select, focusSoon } from '../../components/ui'
+import { Button, Cell, Empty, IconButton, Modal, NumberCell, PageHeader, Pill, Select, focusSoon, toast } from '../../components/ui'
 
 const STATUSES: { value: SupplierStatus; label: string }[] = [
   { value: 'researching', label: 'Researching' },
@@ -16,6 +18,78 @@ const STATUSES: { value: SupplierStatus; label: string }[] = [
   { value: 'paid', label: 'Paid in full' },
   { value: 'declined', label: 'Not using' },
 ]
+
+const RULES: { value: SupplierRule | ''; label: string }[] = [
+  { value: '', label: 'Not set' },
+  { value: 'required', label: 'Venue requires them' },
+  { value: 'preferred', label: 'Venue recommends them' },
+  { value: 'ours', label: 'Our own choice' },
+]
+
+const RulePill = ({ rule }: { rule?: SupplierRule }) =>
+  rule === 'required' ? <Pill tone="amber">Venue requires</Pill> : rule === 'preferred' ? <Pill tone="blue">Venue recommends</Pill> : rule === 'ours' ? <Pill>Our choice</Pill> : null
+
+const LIST_STATUS: { value: NonNullable<EventDoc['venueList']> | ''; label: string }[] = [
+  { value: '', label: 'Not asked yet' },
+  { value: 'asked', label: 'Asked, waiting to hear' },
+  { value: 'got', label: 'We have their list' },
+  { value: 'none', label: 'They don’t have one' },
+]
+
+/** Venues often insist on, or recommend, suppliers they never publish. The only way to know is to ask. */
+const AskVenue = () => {
+  const d = useEvent((x) => x.doc)!
+  const q = venueQuestions(d)
+  const to = d.suppliers.find((s) => s.category === 'Venue' && s.status !== 'declined' && s.email)?.email ?? ''
+  const settled = d.venueList === 'got' || d.venueList === 'none'
+  return (
+    <div className="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm">
+      <div className="min-w-0 flex-1 basis-72">
+        <p className="font-medium">{settled ? 'Venue’s supplier rules' : `Does ${d.venue.name || 'the venue'} have required or preferred suppliers?`}</p>
+        <p className="text-xs text-slate-500">
+          {d.venueList === 'got' ? 'Open a supplier below to mark who the venue requires or recommends.' : d.venueList === 'none' ? 'You’re free to choose your own.' : 'Many do, and few publish the list. Ask before you book anyone.'}
+        </p>
+      </div>
+      <select
+        className="input w-auto cursor-pointer"
+        aria-label="Venue’s supplier list"
+        value={d.venueList ?? ''}
+        onChange={(e) =>
+          update((x) => {
+            if (e.target.value) x.venueList = e.target.value as NonNullable<EventDoc['venueList']>
+            else delete x.venueList
+          })
+        }
+      >
+        {LIST_STATUS.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      {!settled && (
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(q.body)
+                toast('Questions copied. Paste them into an email to the venue')
+              } catch {
+                toast('Couldn’t copy. Try “Open in email” instead')
+              }
+            }}
+          >
+            <Copy size={14} /> Copy questions
+          </Button>
+          <a href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(q.subject)}&body=${encodeURIComponent(q.body)}`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-slate-50">
+            <Mail size={14} /> Open in email
+          </a>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const STATUS_STYLE: Record<SupplierStatus, string> = {
   researching: 'text-slate-500',
@@ -86,6 +160,7 @@ const Row = ({ s, open, onToggle }: { s: Supplier; open: boolean; onToggle: () =
         <div className="min-w-0 flex-1 basis-44">
           <Cell value={s.name} placeholder="Supplier name" className="font-medium" onChange={(v) => edit(s.id, (x) => void (x.name = v), 'name')} />
         </div>
+        <RulePill rule={s.rule} />
         <div className="w-36 shrink-0">
           <Select value={s.status} options={STATUSES} className={STATUS_STYLE[s.status]} onChange={(v) => edit(s.id, (x) => void (x.status = v), 'status')} />
         </div>
@@ -116,6 +191,29 @@ const Row = ({ s, open, onToggle }: { s: Supplier; open: boolean; onToggle: () =
             <select className="input mt-1" value={s.category} onChange={(e) => edit(s.id, (x) => void (x.category = e.target.value), 'cat')}>
               {[...new Set([...SUPPLIER_CATEGORIES, s.category])].map((c) => (
                 <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs text-slate-500">
+            Whose choice?
+            <select
+              className="input mt-1 cursor-pointer"
+              value={s.rule ?? ''}
+              onChange={(e) =>
+                edit(
+                  s.id,
+                  (x) => {
+                    if (e.target.value) x.rule = e.target.value as SupplierRule
+                    else delete x.rule
+                  },
+                  'rule',
+                )
+              }
+            >
+              {RULES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
               ))}
             </select>
           </label>
@@ -197,6 +295,7 @@ const Compare = ({ category, onClose }: { category: string; onClose: () => void 
         {list.map((s) => (
           <div key={s.id} className={`rounded-xl border p-4 ${s.status === 'booked' || s.status === 'paid' ? 'border-brand-500 ring-2 ring-brand-100' : 'border-slate-200'}`}>
             <div className="truncate font-semibold">{s.name || 'Unnamed'}</div>
+            <RulePill rule={s.rule} />
             <div className="mt-2 text-2xl font-semibold tabular-nums">{s.quote ? money(s.quote) : '—'}</div>
             {s.quote > 0 && s.quote === low && quoted.length > 1 && <div className="text-xs font-medium text-emerald-700">Lowest quote</div>}
             {line && s.quote > 0 && <div className={`text-xs ${s.quote > line.estimate ? 'text-red-600' : 'text-slate-500'}`}>{s.quote > line.estimate ? `${money(s.quote - line.estimate)} over budget` : `${money(line.estimate - s.quote)} under budget`}</div>}
@@ -243,6 +342,7 @@ export default function Suppliers() {
   const cats = [...new Set(d.suppliers.map((s) => s.category))].sort((a, b) => SUPPLIER_CATEGORIES.indexOf(a) - SUPPLIER_CATEGORIES.indexOf(b))
   const committed = d.suppliers.filter((s) => s.status === 'booked' || s.status === 'paid').reduce((t, s) => t + s.quote, 0)
   const paid = d.suppliers.reduce((t, s) => t + s.paid, 0)
+  const clashes = ruleClashes(d)
 
   const add = (category = 'Other') => {
     const s = newSupplier({ category })
@@ -264,6 +364,7 @@ export default function Suppliers() {
           )
         }
       />
+      {!readOnly && d.type !== 'festival' && <AskVenue />}
       {!d.suppliers.length ? (
         <div className="card">
           <Empty icon={<Store />} title="No suppliers yet" body="Track quotes, bookings and payments. Arrival times go straight onto the run sheet, and costs flow into the budget." action={!readOnly && <Button variant="primary" onClick={() => add()}>Add supplier</Button>} />
@@ -288,6 +389,14 @@ export default function Suppliers() {
                     <Plus size={14} /> Quote
                   </Button>
                 </header>
+                {clashes
+                  .filter((x) => x.category === c)
+                  .map((x) => (
+                    <p key={x.category} className="flex items-start gap-1.5 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+                      <AlertTriangle size={14} className="mt-px shrink-0" />
+                      The venue requires {x.required.name || 'its own supplier'}, but {x.booked.name || 'someone else'} is booked. Check with the venue before you pay anyone.
+                    </p>
+                  ))}
                 <div className="divide-y divide-slate-100">
                   {list.map((s) => (
                     <Row

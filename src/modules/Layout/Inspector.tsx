@@ -22,14 +22,16 @@ import {
   Eye,
   EyeOff,
   Map as MapIcon,
+  Check,
+  Armchair,
 } from 'lucide-react'
 import type { Layer, LayoutItem, TentType } from '../../types/event'
 import { useEvent, update } from '../../store/event'
 import { usePlan } from '../../store/plans'
 import { KIND_LABEL } from '../../data/furniture'
-import { clearanceIssues, isSeating, chairBlockSize, fmtArea, fmtFt, seatsLocal, tentPoles, tentWallLength, WALKWAY_MIN } from '../../lib/geometry'
+import { clearanceIssues, isSeating, isStraight, isTable, seatAngle, chairBlockSize, fmtArea, fmtFt, seatsLocal, tentPoles, tentWallLength, WALKWAY_MIN } from '../../lib/geometry'
 import { TENT_TYPES, tentName, tentSpec } from '../../data/tents'
-import { zones } from '../../lib/capacity'
+import { outsideRoom, zones } from '../../lib/capacity'
 import { arrangeItems, frameOf, MIN_GAP, PATTERNS, type ArrangeFrame, type Pattern } from '../../lib/fill'
 import { sightlineSummary } from '../../lib/sightlines'
 import { runOf } from '../../lib/runs'
@@ -37,7 +39,8 @@ import { seatMap, seatKey, seatingStats } from '../../lib/derived'
 import { uid } from '../../lib/id'
 import { STAGE_HEIGHTS, deckDims, isDeckStage, stageKit, stageSize } from '../../lib/staging'
 import { useLayoutView } from './viewStore'
-import { addTablesForShortfall, angleRuns, align, deleteItems, distribute, duplicateItems, extendRun, rotateBy, tentToSite } from './layoutActions'
+import { addChair, addTablesForShortfall, angleRuns, align, deleteItems, distribute, duplicateItems, extendRun, fitGuests, removeChair, resetChairs, rotateBy, setSeats, tentToSite, turnChair } from './layoutActions'
+import { addSetup, deleteSetup, renameSetup, switchSetup } from './setups'
 import { seatGuest } from '../Guests/guestActions'
 import { Button, IconButton, NumberCell, Select, toast } from '../../components/ui'
 
@@ -304,10 +307,86 @@ const RunControls = ({ item }: { item: LayoutItem }) => {
   )
 }
 
+/** Chair by chair: pick one on the plan, then move, turn or take it away. */
+const ChairControls = ({ item }: { item: LayoutItem }) => {
+  const { chairEdit, chairSel, set } = useLayoutView()
+  const editing = chairEdit === item.id
+  const chairs = seatsLocal(item)
+  const c = editing && chairSel != null ? chairs[chairSel] : undefined
+  return (
+    <div className="space-y-2 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">
+      {isStraight(item) && !item.chairs && (
+        <div className="flex gap-1">
+          {([undefined, 'one'] as const).map((v) => (
+            <button
+              key={v ?? 'both'}
+              onClick={() =>
+                update((d) => {
+                  const i = d.layout.items.find((x) => x.id === item.id)
+                  if (!i) return
+                  if (v) i.sides = v
+                  else delete i.sides
+                  fitGuests(d, i.id)
+                })
+              }
+              className={`flex-1 rounded-md border px-2 py-1 ${item.sides === v ? 'border-brand-500 bg-white text-brand-700' : 'border-transparent hover:bg-white'}`}
+            >
+              {v ? 'One side only' : 'All round'}
+            </button>
+          ))}
+        </div>
+      )}
+      <Button size="sm" variant={editing ? 'primary' : 'secondary'} className="w-full" onClick={() => set({ chairEdit: editing ? null : item.id, chairSel: null, tool: 'select', showSeats: true })}>
+        {editing ? <Check size={14} /> : <Armchair size={14} />} {editing ? 'Done with chairs' : 'Move chairs'}
+      </Button>
+      {editing && (
+        <>
+          <p>{c ? `Chair ${chairSel! + 1} of ${chairs.length}` : 'Drag any chair on the plan. Click one to turn or remove it.'}</p>
+          {c && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  step={5}
+                  aria-label="Turn chair"
+                  value={((Math.round(seatAngle(item, c)) % 360) + 360) % 360}
+                  onChange={(e) => turnChair(item.id, chairSel!, parseInt(e.target.value))}
+                  className="min-w-0 flex-1 accent-brand-600"
+                />
+                <button className="shrink-0 text-brand-600 disabled:text-slate-400" disabled={c.a == null} onClick={() => turnChair(item.id, chairSel!, undefined)}>
+                  Face table
+                </button>
+              </div>
+              <Button size="sm" variant="danger" className="w-full" onClick={() => removeChair(item.id, chairSel!)}>
+                <Trash2 size={14} /> Remove this chair
+              </Button>
+            </>
+          )}
+          <Button size="sm" className="w-full" onClick={() => addChair(item.id)}>
+            <Plus size={14} /> Add a chair
+          </Button>
+        </>
+      )}
+      {item.chairs && (
+        <button className="text-brand-600" onClick={() => resetChairs(item.id)}>
+          Space them evenly again
+        </button>
+      )}
+    </div>
+  )
+}
+
 const Single = ({ item }: { item: LayoutItem }) => {
   const guests = useEvent((s) => s.doc!.guests)
   const seats = seatMap(guests)
   const label = useRef<HTMLInputElement>(null)
+  const changeSeats = (n: number) => {
+    const { lost, full } = setSeats(item.id, n)
+    if (full) toast('That’s as many as fit evenly. Use “Move chairs” to squeeze in more')
+    if (lost) toast(`${lost} guest${lost === 1 ? '' : 's'} no longer ${lost === 1 ? 'has' : 'have'} a seat there`)
+  }
   useEffect(() => {
     const f = () => label.current?.focus()
     window.addEventListener('focus-label', f)
@@ -362,17 +441,17 @@ const Single = ({ item }: { item: LayoutItem }) => {
             </label>
           </div>
         ) : (
-          isSeating(item) &&
-          item.kind !== 'chair' && (
+          isTable(item) && (
             <Row label="Seats">
               <div className="flex items-center gap-1">
-                <IconButton onClick={() => edit(item.id, (i) => void (i.seats = Math.max(0, i.seats - 1)), 'seats')}>−</IconButton>
+                <IconButton aria-label="One chair fewer" onClick={() => changeSeats(item.seats - 1)}>−</IconButton>
                 <span className="w-8 text-center text-sm font-semibold tabular-nums">{item.seats}</span>
-                <IconButton onClick={() => edit(item.id, (i) => void (i.seats = Math.min(40, i.seats + 1)), 'seats')}>+</IconButton>
+                <IconButton aria-label="One more chair" onClick={() => changeSeats(item.seats + 1)}>+</IconButton>
               </div>
             </Row>
           )
         )}
+        {isTable(item) && item.seats > 0 && <ChairControls item={item} />}
         {isDeckStage(item) && <StageControls item={item} />}
         {item.joinable && <RunControls item={item} />}
         {item.kind === 'tent' && item.tent && <TentControls item={item} />}
@@ -473,7 +552,7 @@ const Single = ({ item }: { item: LayoutItem }) => {
                   {g ? (
                     <>
                       <span className="flex-1 truncate">{g.name}</span>
-                      {g.dietary && <span className="truncate text-[10px] text-amber-700">{g.dietary}</span>}
+                      {(g.needs || g.dietary) && <span className="truncate text-[10px] text-amber-700" title={[g.needs, g.dietary].filter(Boolean).join(' · ')}>{[g.needs, g.dietary].filter(Boolean).join(' · ')}</span>}
                       <button onClick={() => useLayoutView.getState().set({ mode: '3d', seatView: { itemId: item.id, index: i } })} className="text-slate-400 hover:text-brand-600" title={`See ${g.name}’s view in 3D`}>
                         <Eye size={14} />
                       </button>
@@ -577,7 +656,7 @@ const ArrangeControls = ({ items }: { items: LayoutItem[] }) => {
 
 const Multi = ({ items }: { items: LayoutItem[] }) => {
   const ids = items.map((i) => i.id)
-  const seats = items.filter(isSeating).reduce((s, i) => s + i.seats, 0)
+  const seats = items.filter(isSeating).reduce((s, i) => s + seatsLocal(i).length, 0)
   return (
     <Section title={`${items.length} selected`}>
       <p className="text-xs text-slate-500">{seats ? `${seats} seats` : 'No seating'}</p>
@@ -701,6 +780,7 @@ const Nothing = ({ onImport }: { onImport: () => void }) => {
   const plan = usePlan(d.layout.basePlan?.planId)
   const issues = clearanceIssues(d.layout.items)
   const st = seatingStats(d)
+  const stray = outsideRoom(d)
   const name = (id: string) => {
     const i = d.layout.items.find((x) => x.id === id)
     return i ? i.label || KIND_LABEL[i.kind] : '?'
@@ -722,7 +802,7 @@ const Nothing = ({ onImport }: { onImport: () => void }) => {
             className="w-full"
             onClick={() => {
               const n = addTablesForShortfall()
-              toast(`Added ${n} table${n === 1 ? '' : 's'} of 10`)
+              toast(`Added ${n} table${n === 1 ? '' : 's'}`)
             }}
           >
             <Plus size={14} /> Add tables for the other {d.guestCount - st.capacity}
@@ -804,6 +884,34 @@ const Nothing = ({ onImport }: { onImport: () => void }) => {
         )}
       </Section>
 
+      <Section title="Room setups">
+        {d.layout.setup && (
+          <ul className="space-y-1">
+            <li className="flex items-center gap-1 rounded-lg bg-brand-50 pr-2">
+              <input className="cell font-medium" aria-label="Setup name" value={d.layout.setup.name} onChange={(e) => renameSetup(e.target.value)} />
+              <span className="shrink-0 text-[11px] font-medium text-brand-700">In use</span>
+            </li>
+            {d.layout.setups?.map((s) => (
+              <li key={s.id} className="flex items-center gap-1 rounded-lg bg-slate-50">
+                <button className="min-w-0 flex-1 truncate px-2 py-1.5 text-left text-sm hover:text-brand-700" title={`Switch to ${s.name}`} onClick={() => switchSetup(s.id)}>
+                  {s.name}
+                  <span className="ml-1.5 text-xs text-slate-400">{s.items.filter(isSeating).reduce((n, i) => n + seatsLocal(i).length, 0)} seats</span>
+                </button>
+                <IconButton title={`Delete ${s.name}`} onClick={() => deleteSetup(s.id)}>
+                  <Trash2 size={14} />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-slate-500">
+          {d.layout.setup ? 'Each keeps its own walls, tables and seating. Exports and shared links use the one in use.' : 'Movable walls, or a wet-weather plan? Keep several versions of the room and switch between them.'}
+        </p>
+        <Button size="sm" onClick={addSetup}>
+          <Copy size={14} /> Copy this into a new setup
+        </Button>
+      </Section>
+
       <Section
         title="Rooms"
         action={
@@ -850,14 +958,38 @@ const Nothing = ({ onImport }: { onImport: () => void }) => {
                         if (k === 'w') x.x += (v - x.w) / 2
                         else x.y += (v - x.h) / 2
                         x[k] = v
+                        delete x.guess
                       }, `space-${k}-${s.id}`)
                     }
                   />
                 </label>
               ))}
             </div>
+            {s.guess && (
+              <div className="text-[11px] text-amber-700">
+                Sized from your guest count, not the real room. Enter the venue's measurements, or{' '}
+                <button
+                  className="font-medium underline"
+                  onClick={() =>
+                    update((dd) => {
+                      const x = dd.layout.spaces.find((y) => y.id === s.id)
+                      if (x) delete x.guess
+                    })
+                  }
+                >
+                  this is the right size
+                </button>
+                .
+              </div>
+            )}
           </div>
         ))}
+        {stray.length > 0 && (
+          <button className="flex w-full items-start gap-1.5 text-left text-xs text-amber-700" onClick={() => useLayoutView.getState().select(stray.map((i) => i.id))}>
+            <AlertTriangle size={14} className="mt-px shrink-0" />
+            {stray.length} table{stray.length === 1 ? ' is' : 's are'} outside the room. Click to select {stray.length === 1 ? 'it' : 'them'}.
+          </button>
+        )}
         {!d.layout.spaces.length && <p className="text-xs text-slate-500">No room outline. Add one to show walls and dimensions.</p>}
       </Section>
 

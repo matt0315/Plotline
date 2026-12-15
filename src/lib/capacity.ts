@@ -1,5 +1,5 @@
 import type { EventDoc, LayoutItem } from '../types/event'
-import { isSeating, pointInPoly, seatsWorld, type Pt } from './geometry'
+import { isSeating, isTable, pointInPoly, seatsWorld, type Pt } from './geometry'
 import { regionFor, regionPoly } from './fill'
 import { tentName } from '../data/tents'
 
@@ -91,6 +91,13 @@ export const zones = (d: EventDoc): Zone[] => {
 
 /** Exit shortfalls across the plan, for the issues list and What's next. */
 export const egressIssues = (d: EventDoc) => zones(d).filter((z) => z.short)
+
+/** Tables standing outside every room and marquee: what happens when the real room is smaller than the draft. */
+export const outsideRoom = (d: EventDoc) => {
+  if (!d.layout.spaces.some((s) => !s.guess)) return []
+  const polys = zones(d).map((z) => z.poly)
+  return d.layout.items.filter((i) => isTable(i) && isSeating(i) && !polys.some((p) => pointInPoly(i, p)))
+}
 
 /** Centre of a zone's outline, for labelling. */
 export const zoneCentre = (z: Zone): Pt => {

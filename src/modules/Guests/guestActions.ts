@@ -1,90 +1,63 @@
-import type { Guest, Rsvp } from '../../types/event'
-import { uid } from '../../lib/id'
 import { doc, update } from '../../store/event'
-import { isSeating, seatsWorld } from '../../lib/geometry'
+import { isSeating, seatsLocal, seatsWorld } from '../../lib/geometry'
 import { seatKey } from '../../lib/derived'
 import { track } from '../../lib/track'
+import { newGuest, sameName, type Imported } from './importGuests'
 
-export const newGuest = (over: Partial<Guest> = {}): Guest => ({
-  id: uid('g'),
-  name: '',
-  group: '',
-  rsvp: 'pending',
-  dietary: '',
-  email: '',
-  phone: '',
-  notes: '',
-  ...over,
-})
+export { newGuest }
 
-const RSVP_WORDS: Record<string, Rsvp> = { yes: 'yes', y: 'yes', attending: 'yes', accepted: 'yes', no: 'no', n: 'no', declined: 'no', maybe: 'maybe', pending: 'pending' }
+/** "Vegan" plus "Allergy: Nuts" is both; the same thing again changes nothing. */
+const addTo = (had: string, now: string) => {
+  const has = had.toLowerCase()
+  const more = now.split(/,\s*/).filter((v) => v && !has.includes(v.toLowerCase()))
+  return [had.trim(), ...more].filter(Boolean).join(', ')
+}
 
-/**
- * Accepts a pasted list or CSV. One guest per line.
- * "Name", "Name, Group", "Name, Group, email, rsvp, dietary" — or any CSV with a header row.
- */
-export const parseGuests = (text: string): Guest[] => {
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-  if (!lines.length) return []
-  const split = (l: string) => {
-    const out: string[] = []
-    let cur = ''
-    let q = false
-    for (const ch of l) {
-      if (ch === '"') q = !q
-      else if ((ch === ',' || ch === '\t') && !q) (out.push(cur.trim()), (cur = ''))
-      else cur += ch
-    }
-    out.push(cur.trim())
-    return out
-  }
-  const first = split(lines[0]).map((h) => h.toLowerCase())
-  const hasHeader = first.some((h) => /^(name|full name|first name|guest|group|email|rsvp)$/.test(h))
-  const col = (re: RegExp) => first.findIndex((h) => re.test(h))
-  const idx = hasHeader
-    ? {
-        name: col(/^(name|full name|guest|guest name)$/),
-        first: col(/^first/),
-        last: col(/^last|surname/),
-        group: col(/group|party|table|side|household/),
-        email: col(/mail/),
-        phone: col(/phone|mobile|cell/),
-        rsvp: col(/rsvp|status|attending/),
-        dietary: col(/diet|allerg|meal/),
+/** Put an imported list into the event, updating people already on it if asked. Blank cells never wipe what's there. */
+export const importGuests = (list: Imported[], updateExisting: boolean) => {
+  const d = doc()
+  const free = new Map(d.layout.items.filter((i) => isSeating(i) && i.kind !== 'chair').map((t) => [t.id, new Set(seatsLocal(t).map((_, i) => i))]))
+  for (const g of d.guests) if (g.seat) free.get(g.seat.itemId)?.delete(g.seat.index)
+  const label = (s: string) => s.trim().toLowerCase()
+  // "1", "Table 1" and "Head table" all find "Table 1 · Head table".
+  const tableFor = (want: string) => d.layout.items.find((i) => free.has(i.id) && [label(i.label), ...label(i.label).split(' · ')].some((l) => l === label(want) || l === `table ${label(want)}`))
+  let added = 0
+  let updated = 0
+  let unseated = 0
+  update((x) => {
+    const matched = new Set<string>()
+    for (const { guest, table, rsvpKnown } of list) {
+      const old = updateExisting ? x.guests.find((g) => !matched.has(g.id) && sameName(g.name, guest.name)) : undefined
+      const g = old ?? guest
+      if (old) {
+        matched.add(old.id)
+        for (const k of ['group', 'side', 'meal', 'email', 'phone'] as const) if (guest[k]) old[k] = guest[k]
+        // Never drop a need because this list didn't mention it: add to what's there.
+        for (const k of ['dietary', 'needs'] as const) if (guest[k]) old[k] = addTo(old[k] ?? '', guest[k])
+        if (guest.notes && !old.notes.includes(guest.notes)) old.notes = [old.notes, guest.notes].filter(Boolean).join('\n')
+        if (rsvpKnown) old.rsvp = guest.rsvp
+        updated++
+      } else {
+        x.guests.push(g)
+        added++
       }
-    : { name: 0, first: -1, last: -1, group: 1, email: -1, phone: -1, rsvp: -1, dietary: -1 }
-  const rows = hasHeader ? lines.slice(1) : lines
-  return rows
-    .map((l) => {
-      const c = split(l)
-      const at = (i: number) => (i >= 0 ? c[i] ?? '' : '')
-      const name = at(idx.name) || [at(idx.first), at(idx.last)].filter(Boolean).join(' ')
-      if (hasHeader)
-        return newGuest({
-          name,
-          group: at(idx.group),
-          email: at(idx.email),
-          phone: at(idx.phone),
-          rsvp: RSVP_WORDS[at(idx.rsvp).toLowerCase()] ?? 'pending',
-          dietary: at(idx.dietary),
-        })
-      // No header: name first, then sniff each remaining column by what it looks like.
-      const g = newGuest({ name })
-      c.slice(1).forEach((raw, i) => {
-        const v = raw.trim()
-        if (!v) return
-        if (v.includes('@')) g.email = v
-        else if (RSVP_WORDS[v.toLowerCase()]) g.rsvp = RSVP_WORDS[v.toLowerCase()]
-        else if (/^[+\d][\d\s()-]{6,}$/.test(v)) g.phone = v
-        else if (i === 0) g.group = v
-        else g.dietary = g.dietary ? `${g.dietary}, ${v}` : v
-      })
-      return g
-    })
-    .filter((g) => g.name)
+      if (g.rsvp === 'no') delete g.seat
+      if (!table || g.seat || g.rsvp === 'no') continue
+      const t = tableFor(table)
+      const seat = t && [...free.get(t.id)!][0]
+      if (t && seat != null) {
+        g.seat = { itemId: t.id, index: seat }
+        free.get(t.id)!.delete(seat)
+      } else {
+        // No such table, or it's full: keep what the list said.
+        const said = `Table: ${table}`
+        if (!g.notes.includes(said)) g.notes = [g.notes, said].filter(Boolean).join('\n')
+        unseated++
+      }
+    }
+  })
+  track('guests_import')
+  return { added, updated, unseated }
 }
 
 /** Seat everyone attending who isn't seated, keeping groups together where possible. */
@@ -92,7 +65,7 @@ export const autoSeat = () => {
   const d = doc()
   const taken = new Set(d.guests.filter((g) => g.seat).map((g) => seatKey(g.seat!.itemId, g.seat!.index)))
   const tables = d.layout.items.filter(isSeating).sort((a, b) => a.y - b.y || a.x - b.x)
-  const free = new Map(tables.map((t) => [t.id, Array.from({ length: t.seats }, (_, i) => i).filter((i) => !taken.has(seatKey(t.id, i)))]))
+  const free = new Map(tables.map((t) => [t.id, seatsLocal(t).map((_, i) => i).filter((i) => !taken.has(seatKey(t.id, i)))]))
   const waiting = d.guests.filter((g) => !g.seat && g.rsvp !== 'no')
   const groups = new Map<string, typeof waiting>()
   for (const g of waiting) {

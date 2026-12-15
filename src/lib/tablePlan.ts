@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf'
 import autoTable, { type CellInput, type RowInput } from 'jspdf-autotable'
 import type { EventDoc, EventType, Guest, PaperSize, TablePlanLayout, TablePlanStyle } from '../types/event'
-import { isSeating } from './geometry'
+import { isSeating, seatsLocal } from './geometry'
 import { embedFonts, FONTS, isFont, STYLES, type FontKey } from './fonts'
 import { watermarkPage } from './pdf'
 import { slug } from './share'
@@ -20,7 +20,7 @@ export const LAYOUTS: Record<TablePlanLayout, { label: string; blurb: string; fi
   alpha: { label: 'Find your seat', blurb: 'Guests A–Z with their table', file: 'find-your-seat' },
   tables: { label: 'By table', blurb: 'Each table with its guests', file: 'table-plan' },
   cards: { label: 'Table cards', blurb: 'One card per table', file: 'table-cards' },
-  caterer: { label: 'Caterer sheet', blurb: 'By table, with dietary needs', file: 'caterer-sheet' },
+  caterer: { label: 'Caterer sheet', blurb: 'Meals, dietary and access needs', file: 'caterer-sheet' },
 }
 
 const STYLE_FOR: Record<EventType, string> = { wedding: 'romantic', corporate: 'modern', festival: 'modern', private: 'classic' }
@@ -78,12 +78,17 @@ export const seatingData = (d: EventDoc) => {
   for (const g of attending) if (g.seat) at.set(g.seat.itemId, [...(at.get(g.seat.itemId) ?? []), g])
   const tables: PlanTable[] = d.layout.items
     .filter((i) => isSeating(i) && (i.kind !== 'chair' || at.has(i.id)))
-    .map((i) => ({ id: i.id, label: i.label?.trim() || 'Table', seats: i.seats, guests: (at.get(i.id) ?? []).sort((a, b) => a.seat!.index - b.seat!.index) }))
+    .map((i) => ({ id: i.id, label: i.label?.trim() || 'Table', seats: seatsLocal(i).length, guests: (at.get(i.id) ?? []).sort((a, b) => a.seat!.index - b.seat!.index) }))
     .sort((a, b) => byLabel(a.label, b.label))
   const ids = new Set(tables.map((t) => t.id))
   const seated = tables.flatMap((t) => t.guests.map((g) => ({ guest: g, table: t.label })))
-  return { tables, seated, unseated: attending.filter((g) => !g.seat || !ids.has(g.seat.itemId)).length }
+  const waiting = attending.filter((g) => !g.seat || !ids.has(g.seat.itemId))
+  return { tables, seated, waiting, unseated: waiting.length }
 }
+
+/** What to print beside a name, as ticked: meal choice, then dietary notes. */
+const besideName = (g: Guest, s: TablePlanStyle) => [s.meals ? g.meal?.trim() : '', s.dietary ? g.dietary.trim() : ''].filter(Boolean).join(', ')
+const withNote = (g: Guest, s: TablePlanStyle) => (besideName(g, s) ? `${g.name} (${besideName(g, s)})` : g.name)
 
 const surname = (name: string) => {
   const parts = name.trim().split(/\s+/)
@@ -238,7 +243,7 @@ const drawAlpha = (c: Ctx, data: ReturnType<typeof seatingData>) => {
     const ch = e.key.trim().normalize('NFD').charAt(0).toLocaleUpperCase()
     const letter = /\p{L}/u.test(ch) ? ch : '#'
     if (letter !== last) rows.push({ letter }), (last = letter)
-    rows.push({ name: e.guest.name, diet: s.dietary ? e.guest.dietary.trim() : '', table: e.table })
+    rows.push({ name: e.guest.name, diet: besideName(e.guest, s), table: e.table })
   }
 
   const bottom = H - m - 16 * u
@@ -323,7 +328,7 @@ const drawTables = (c: Ctx, data: ReturnType<typeof seatingData>) => {
   const gapX = 18 * u
   const gapY = 16 * u
   const colW = (W - m * 2 - gapX * (cols - 1)) / cols
-  const nameLine = (g: Guest) => (s.dietary && g.dietary.trim() ? `${g.name} (${g.dietary.trim()})` : g.name)
+  const nameLine = (g: Guest) => withNote(g, s)
   const blockH = (t: PlanTable, fs: number) => fs * 1.45 * FONTS[c.hf].scale * 1.3 + 10 * u + t.guests.length * fs * 1.5 + fs * 0.6
   const rowsOf = <T,>(list: T[]) => Array.from({ length: Math.ceil(list.length / cols) }, (_, i) => list.slice(i * cols, i * cols + cols))
   const rows = rowsOf(tables)
@@ -411,7 +416,7 @@ const drawCards = (c: Ctx, data: ReturnType<typeof seatingData>) => {
 
     const foot = s.title.trim() ? 28 * k : 0
     const avail = y0 + ch - mm - foot - y
-    const names = t.guests.map((g) => (s.dietary && g.dietary.trim() ? `${g.name} (${g.dietary.trim()})` : g.name))
+    const names = t.guests.map((g) => withNote(g, s))
     const widest1 = Math.max(...names.map((n) => widthOf(c, c.bf, n, 1)))
     const fs = Math.max(7 * k, Math.min(20 * k, avail / (names.length * 1.6), inner / widest1))
     // Short lists sit a little above centre in the space left, not bunched under the name.
@@ -435,61 +440,83 @@ const drawCaterer = (c: Ctx, data: ReturnType<typeof seatingData>) => {
   headFont(c, 22 * u).setTextColor(...c.accent)
   p.text(s.title.trim() || 'Seating', m, m + 20 * u)
   bodyFont(c, 10 * u).setTextColor(...MUTED)
-  p.text([`Caterer sheet · ${guests} guests at ${tables.length} tables`, s.subtitle.trim()].filter(Boolean).join(' · '), m, m + 38 * u)
+  p.text([`Caterer sheet · ${guests} guests at ${tables.length} tables`, data.waiting.length ? `${data.waiting.length} not seated yet` : '', s.subtitle.trim()].filter(Boolean).join(' · '), m, m + 38 * u)
 
-  const diets = new Map<string, { label: string; n: number; tables: Set<string> }>()
-  for (const t of tables)
-    for (const g of t.guests) {
-      const dl = g.dietary.trim()
-      if (!dl) continue
-      const hit = diets.get(dl.toLowerCase()) ?? { label: dl, n: 0, tables: new Set<string>() }
-      hit.n++
-      hit.tables.add(t.label)
-      diets.set(dl.toLowerCase(), hit)
-    }
+  // People without a table still eat, and still have allergies.
+  const groups = [...tables.map((t) => ({ label: t.label, count: `${t.guests.length}/${t.seats}`, guests: t.guests })), ...(data.waiting.length ? [{ label: 'Not seated', count: String(data.waiting.length), guests: data.waiting }] : [])]
+  type Tally = { label: string; n: number; tables: Set<string> }
+  const tally = (f: (g: Guest) => string | undefined) => {
+    const out = new Map<string, Tally>()
+    for (const t of groups)
+      for (const g of t.guests) {
+        const v = f(g)?.trim()
+        if (!v) continue
+        const hit = out.get(v.toLowerCase()) ?? { label: v, n: 0, tables: new Set<string>() }
+        hit.n++
+        hit.tables.add(t.label)
+        out.set(v.toLowerCase(), hit)
+      }
+    return [...out.values()].sort((x, y) => y.n - x.n)
+  }
+  const meals = tally((g) => g.meal)
+  const diets = tally((g) => g.dietary)
+  const needs = tally((g) => g.needs)
 
   const tint = c.accent.map((v) => Math.round(255 - (255 - v) * 0.1)) as RGB
   const styles = { font: c.bf, fontSize: 9 * u, cellPadding: { top: 3 * u, bottom: 3 * u, left: 4.5 * u, right: 4.5 * u }, textColor: INK, lineColor: [226, 232, 240] as RGB, lineWidth: 0.5 * u }
   const headStyles = { fillColor: [248, 250, 252] as RGB, textColor: MUTED, fontStyle: 'bold' as const }
 
+  // Only the columns this event uses.
+  const extra: [string, (g: Guest) => string][] = [
+    ...(meals.length ? [['Meal', (g: Guest) => g.meal?.trim() ?? ''] as [string, (g: Guest) => string]] : []),
+    ['Dietary & allergies', (g) => g.dietary.trim()],
+    ...(needs.length ? [['Access & seating', (g: Guest) => g.needs?.trim() ?? ''] as [string, (g: Guest) => string]] : []),
+  ]
   const body: RowInput[] = []
-  const dietRow = new Set<number>()
-  for (const t of tables)
+  const flagged = new Set<number>()
+  for (const t of groups)
     t.guests.forEach((g, i) => {
-      const row: CellInput[] = [g.name, g.dietary.trim()]
-      if (i === 0) row.unshift({ content: t.label, rowSpan: t.guests.length, styles: { fontStyle: 'bold', valign: 'top' } }, { content: `${t.guests.length}/${t.seats}`, rowSpan: t.guests.length, styles: { valign: 'top', halign: 'center' } })
-      if (g.dietary.trim()) dietRow.add(body.length)
+      const row: CellInput[] = [g.name, ...extra.map(([, f]) => f(g))]
+      if (i === 0) row.unshift({ content: t.label, rowSpan: t.guests.length, styles: { fontStyle: 'bold', valign: 'top' } }, { content: t.count, rowSpan: t.guests.length, styles: { valign: 'top', halign: 'center' } })
+      if (g.dietary.trim() || g.needs?.trim()) flagged.add(body.length)
       body.push(row)
     })
   autoTable(p, {
     startY: m + 54 * u,
     margin: { left: m, right: m, top: m, bottom: m },
-    head: [['Table', 'Seated', 'Guest', 'Dietary']],
-    body: body.length ? body : [[{ content: 'No one is seated yet.', colSpan: 4 }]],
+    head: [['Table', 'Seated', 'Guest', ...extra.map(([h]) => h)]],
+    body: body.length ? body : [[{ content: 'No one is seated yet.', colSpan: 3 + extra.length }]],
     theme: 'grid',
     styles,
     headStyles,
-    columnStyles: { 0: { cellWidth: 100 * u }, 1: { cellWidth: 48 * u } },
+    columnStyles: { 0: { cellWidth: (extra.length > 2 ? 78 : 100) * u }, 1: { cellWidth: 48 * u } },
     didParseCell: (h) => {
-      if (h.section === 'body' && h.column.index >= 2 && dietRow.has(h.row.index)) h.cell.styles.fillColor = tint
+      if (h.section === 'body' && h.column.index >= 2 && flagged.has(h.row.index)) h.cell.styles.fillColor = tint
     },
   })
 
-  if (diets.size) {
-    const y = (p as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable!.finalY + 28 * u
+  const summary = (title: string, what: string, list: Tally[]) => {
+    if (!list.length) return
+    let y = (p as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable!.finalY + 28 * u
+    // Keep the heading with at least its first rows.
+    if (y > c.H - m - 60 * u) (newPage(c), (y = m + 14 * u))
     headFont(c, 14 * u).setTextColor(...c.accent)
-    p.text('Dietary summary', m, y)
+    p.text(title, m, y)
     autoTable(p, {
       startY: y + 10 * u,
       margin: { left: m, right: m, top: m, bottom: m },
-      head: [['Requirement', 'Guests', 'Tables']],
-      body: [...diets.values()].sort((a, b) => b.n - a.n).map((x) => [x.label, String(x.n), [...x.tables].sort(byLabel).join(', ')]),
+      head: [[what, 'Guests', 'Tables']],
+      body: list.map((x) => [x.label, String(x.n), [...x.tables].sort(byLabel).join(', ')]),
       theme: 'grid',
       styles,
       headStyles,
       columnStyles: { 1: { cellWidth: 60 * u, halign: 'center' } },
     })
   }
+  const noMeal = meals.length ? groups.flatMap((t) => t.guests.filter((g) => !g.meal?.trim()).map(() => t.label)) : []
+  summary('Meal totals', 'Meal', [...meals, ...(noMeal.length ? [{ label: 'Not chosen yet', n: noMeal.length, tables: new Set(noMeal) }] : [])])
+  summary('Dietary summary', 'Requirement', diets)
+  summary('Access and seating needs', 'Need', needs)
 }
 
 /** Build the table plan PDF. Guest-facing, so Pro exports carry no footer at all. */

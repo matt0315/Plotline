@@ -84,3 +84,8 @@ body {
   }
 }
 
+
+/* Suggestion lists still open on typing or a second click; the arrow only ate the width of narrow cells. */
+.cell[list]::-webkit-calendar-picker-indicator {
+  display: none !important;
+}

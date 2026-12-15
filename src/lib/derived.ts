@@ -1,7 +1,7 @@
 import type { BudgetLine, EventDoc, Guest, Phase } from '../types/event'
 import { formatMoney } from './money'
 import { kitCost, kitRows } from './kit'
-import { egressIssues } from './capacity'
+import { egressIssues, outsideRoom } from './capacity'
 import { sightlineSummary } from './sightlines'
 import { toMinutes } from './time'
 import { crewCost, dayRole, doubleBookings, eventLength, openPositions } from './roster'
@@ -62,6 +62,19 @@ export const seatingStats = (d: EventDoc) => {
   const attending = d.guests.filter((g) => g.rsvp !== 'no')
   const seated = attending.filter((g) => g.seat).length
   return { capacity, attending: attending.length, seated, unseated: attending.length - seated, invited: d.guests.length }
+}
+
+/** Meal choices of everyone who hasn't declined, most popular first, and how many haven't chosen. */
+export const mealCounts = (guests: Guest[]) => {
+  const m = new Map<string, [string, number]>()
+  let none = 0
+  for (const g of guests) {
+    if (g.rsvp === 'no') continue
+    const meal = g.meal?.trim()
+    if (!meal) none++
+    else m.set(meal.toLowerCase(), [m.get(meal.toLowerCase())?.[0] ?? meal, (m.get(meal.toLowerCase())?.[1] ?? 0) + 1])
+  }
+  return { list: [...m.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), none }
 }
 
 export const initials = (name: string) =>
@@ -148,6 +161,18 @@ export const loadList = (d: EventDoc): [string, number][] => {
   return [...rows, ...site.entries(), ...lineLoad(d)].sort((a, b) => b[1] - a[1])
 }
 
+/** Categories where the venue insists on someone, but someone else is booked. */
+export const ruleClashes = (d: EventDoc) =>
+  d.suppliers.flatMap((required) => {
+    if (required.rule !== 'required') return []
+    const same = d.suppliers.filter((s) => s.category === required.category)
+    const taken = same.filter((s) => s.status === 'booked' || s.status === 'paid')
+    if (taken.some((s) => s.rule === 'required')) return []
+    const booked = taken[0]
+    // Report each category once, whichever required supplier comes first.
+    return booked && same.find((s) => s.rule === 'required') === required ? [{ category: required.category, required, booked }] : []
+  })
+
 /* ---------- What to do next ---------- */
 
 export type Tab = 'pack' | 'overview' | 'layout' | 'site' | 'guests' | 'run' | 'suppliers' | 'budget' | 'docs' | 'crew'
@@ -155,6 +180,13 @@ export type Tab = 'pack' | 'overview' | 'layout' | 'site' | 'guests' | 'run' | '
 export const nextSteps = (d: EventDoc): { text: string; tab: Tab }[] => {
   const out: { text: string; tab: Tab }[] = []
   const st = seatingStats(d)
+  const at = d.venue.name.split(',')[0].trim()
+  if (d.type !== 'festival') {
+    if (at && !d.venue.room?.trim()) out.push({ text: `Which room at ${at}? Many venues have several`, tab: 'overview' })
+    for (const s of d.layout.spaces.filter((x) => x.guess)) out.push({ text: `Check the size of ${s.name} with the venue. It’s our guess from your guest count`, tab: 'layout' })
+  }
+  const stray = outsideRoom(d)
+  if (stray.length) out.push({ text: `${stray.length} table${stray.length === 1 ? ' is' : 's are'} outside the room`, tab: 'layout' })
   if (!d.guests.length && d.type !== 'festival') out.push({ text: 'Add your guest list — paste names straight in', tab: 'guests' })
   else if (st.unseated > 0) out.push({ text: `${st.unseated} attending guest${st.unseated === 1 ? '' : 's'} not seated yet`, tab: 'layout' })
   // Festivals are standing crowds — seat counts don't apply.
@@ -169,10 +201,14 @@ export const nextSteps = (d: EventDoc): { text: string; tab: Tab }[] => {
     const tables = [...sight.byTable.keys()].map((id) => d.layout.items.find((i) => i.id === id)?.label || 'a table').slice(0, 3)
     out.push({ text: `${sight.blocked.length} seat${sight.blocked.length === 1 ? ' can’t' : 's can’t'} see ${sight.focus!.label} (${tables.join(', ')}${sight.byTable.size > 3 ? '…' : ''})`, tab: 'layout' })
   }
+  if (at && !d.venueList) out.push({ text: `Ask ${at} which suppliers it requires or prefers`, tab: 'suppliers' })
+  for (const { category, required, booked } of ruleClashes(d)) out.push({ text: `${booked.name || 'A supplier'} is booked for ${category}, but the venue requires ${required.name || 'its own'}`, tab: 'suppliers' })
   const open = d.suppliers.filter((s) => s.status === 'researching' || s.status === 'quoted')
   if (open.length) out.push({ text: `${open.length} supplier${open.length === 1 ? '' : 's'} still to book`, tab: 'suppliers' })
   const b = budgetTotals(d)
   if (b.target > 0 && b.variance < 0) out.push({ text: `Forecast is ${formatMoney(-b.variance, d.currency)} over budget`, tab: 'budget' })
+  const meals = mealCounts(d.guests)
+  if (meals.list.length && meals.none) out.push({ text: `${meals.none} guest${meals.none === 1 ? ' hasn’t' : 's haven’t'} chosen a meal`, tab: 'guests' })
   const pending = d.guests.filter((g) => g.rsvp === 'pending').length
   if (pending) out.push({ text: `${pending} RSVP${pending === 1 ? '' : 's'} outstanding`, tab: 'guests' })
   if (!d.docs.some((f) => /risk/i.test(f.title)) && d.guestCount >= 100)
