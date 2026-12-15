@@ -25,7 +25,7 @@ export default function ReferralDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title="Refer a planner" width="max-w-md">
       <p className="text-sm text-slate-600">
-        Send your link to another planner. When they sign in to Plotline for the first time through it, you get {r?.daysPerReferral ?? 30} days of Pro, for up to {r?.cap ?? 12} planners.
+        Send your link to another planner. When they sign in to Plotline for the first time through it, you both get {r?.daysPerReferral ?? 30} days of Pro. You can earn this for up to {r?.cap ?? 12} planners.
       </p>
       {link && (
         <div className="mt-3 flex gap-2">

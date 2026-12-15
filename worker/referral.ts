@@ -3,7 +3,7 @@ import { type AppEnv, json, randomToken, requireUser } from './lib'
 /** Eight lowercase letters and digits. */
 export const REF_RE = /^[a-z0-9]{8}$/
 
-/** Pro time a referrer earns for each new account that signs in through their link. */
+/** Pro time each side earns: the referrer, and the new planner who signed in through their link. */
 export const DAYS_PER_REFERRAL = 30
 /** Rewarded referrals per referrer. Further sign-ups still count but earn nothing. */
 export const MAX_REWARDED = 12
@@ -38,9 +38,11 @@ export const creditReferral = async (env: AppEnv, refereeId: string, code: strin
   const ins = await env.DB.prepare('INSERT INTO referrals (referee, referrer, days_granted) VALUES (?, ?, ?) ON CONFLICT (referee) DO NOTHING').bind(refereeId, referrer.id, days).run()
   if (!ins.meta.changes) return false
   await env.DB.prepare('UPDATE users SET referred_by = ? WHERE id = ?').bind(referrer.id, refereeId).run()
-  if (days)
-    // Adds to whatever is left, or starts from now if the credit has run out.
-    await env.DB.prepare(`UPDATE users SET comp_until = datetime(MAX(COALESCE(comp_until, ''), datetime('now')), '+${days} days') WHERE id = ?`).bind(referrer.id).run()
+  // The new planner always gets their 30 days, even if the referrer has reached the cap.
+  // Adds to whatever is left, or starts from now if the credit has run out.
+  const extend = (id: string, d: number) => env.DB.prepare(`UPDATE users SET comp_until = datetime(MAX(COALESCE(comp_until, ''), datetime('now')), '+${d} days') WHERE id = ?`).bind(id).run()
+  await extend(refereeId, DAYS_PER_REFERRAL)
+  if (days) await extend(referrer.id, days)
   return days > 0
 }
 
