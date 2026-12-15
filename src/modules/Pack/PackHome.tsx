@@ -7,6 +7,7 @@ import { namesThem, packShifts, packSpots } from '../../lib/packs'
 import { dateLabel, dayTitle, eventLength } from '../../lib/roster'
 import { fmt12 } from '../../lib/time'
 import { Button } from '../../components/ui'
+import MadeWith from '../../components/MadeWith'
 
 const Card = ({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) => (
   <section className="card overflow-hidden">
@@ -241,6 +242,10 @@ export default function PackHome() {
           </ul>
         </Card>
       )}
+
+      <p className="pb-2 text-center text-xs text-slate-500">
+        <MadeWith source="pack" />
+      </p>
     </div>
   )
 }

@@ -13,6 +13,7 @@ import { UpgradeDialog, SignInDialog } from './components/Account'
 import { FeedbackDialog } from './components/Feedback'
 import { toast } from './components/ui'
 import { track } from './lib/track'
+import { captureRef } from './lib/referral'
 
 let booted = false
 const boot = async () => {
@@ -20,6 +21,7 @@ const boot = async () => {
   booted = true
   await useAccount.getState().refresh()
   const params = new URLSearchParams(location.search)
+  captureRef()
 
   const signin = params.get('signin')
   if (signin) {
@@ -57,7 +59,7 @@ const boot = async () => {
       const form = params.get('form')
       // An embedded visitor map opens straight on the map.
       const map = params.get('view') === 'map' && (shared.pack?.opts.site ?? true)
-      useUI.getState().set({ tab: form ? 'docs' : map ? 'site' : shared.pack ? 'pack' : 'overview', focusId: form, shareToken: token, pack: shared.pack })
+      useUI.getState().set({ tab: form ? 'docs' : map ? 'site' : shared.pack ? 'pack' : 'overview', focusId: form, shareToken: token, shareRef: shared.ref, pack: shared.pack })
       return useUI.getState().setScreen('workspace')
     }
     toast('That share link has expired or been turned off')

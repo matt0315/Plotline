@@ -3,6 +3,7 @@ import { type AppEnv, HttpError, json, randomToken, readJson, requirePro, requir
 import { packByToken } from './packs'
 import { packDoc } from '../src/lib/packs'
 import { countView } from './comments'
+import { ensureRefCode } from './referral'
 
 const docKey = (owner: string, id: string) => `events/${owner}/${id}.json`
 const ID = /^[\w-]{3,64}$/
@@ -121,7 +122,9 @@ export const getShared = async (req: Request, env: AppEnv, token: string) => {
   const row = (id?: string) => (id ? env.DB.prepare('SELECT * FROM venue_plans WHERE id = ?').bind(id).first() : null)
   const plan = await row(doc.layout?.basePlan?.planId)
   const aerial = await row(doc.site?.overlay?.planId)
-  return json({ doc, plan, aerial, pack: pack ? { audience: pack.audience, opts: pack.opts } : null })
+  // The owner's referral code, so "Made with Plotline" on the shared view credits them.
+  const ref = await ensureRefCode(env, ev.owner).catch(() => null)
+  return json({ doc, plan, aerial, ref, pack: pack ? { audience: pack.audience, opts: pack.opts } : null })
 }
 
 /** The venue drawing, or with ?id= the aerial photo — only images the shared event actually uses. */

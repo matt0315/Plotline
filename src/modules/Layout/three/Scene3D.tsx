@@ -283,7 +283,7 @@ export default function Scene3D() {
       g.font = `600 ${Math.round(out.width / 40)}px Inter, system-ui, sans-serif`
       g.fillStyle = 'rgba(255,255,255,0.85)'
       g.textAlign = 'right'
-      g.fillText(`Made with ${BRAND} Free`, out.width - 24, out.height - 24)
+      g.fillText(`Made with ${BRAND} · plotlineapp.online`, out.width - 24, out.height - 24)
     }
     const a = document.createElement('a')
     a.download = `${slug(d.name)}-3d.png`

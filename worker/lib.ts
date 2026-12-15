@@ -58,8 +58,13 @@ const readCookie = (req: Request, name: string) => {
 export interface User {
   id: string
   email: string
+  /** Pro right now: paying, or inside referral credit. Gate features on this. */
   is_pro: number
+  /** Paying through Stripe. Billing uses this, so someone on referral credit can still subscribe. */
+  paid: number
   stripe_customer_id: string | null
+  ref_code: string | null
+  comp_until: string | null
 }
 
 export const createSession = async (env: AppEnv, userId: string) => {
@@ -74,7 +79,8 @@ export const currentUser = async (req: Request, env: AppEnv): Promise<User | nul
   const token = readCookie(req, COOKIE)
   if (!token) return null
   return env.DB.prepare(
-    `SELECT u.id, u.email, u.is_pro, u.stripe_customer_id FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.email, u.is_pro AS paid, (u.is_pro = 1 OR (u.comp_until IS NOT NULL AND u.comp_until > datetime('now'))) AS is_pro,
+            u.stripe_customer_id, u.ref_code, u.comp_until FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.id_hash = ? AND s.expires_at > ?`,
   )
     .bind(await sha256(token), Date.now())
