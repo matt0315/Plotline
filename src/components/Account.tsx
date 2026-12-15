@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Crown, MessageSquarePlus, LogIn, LogOut, Check, Loader2, CreditCard, Home as HomeIcon, FlaskConical, BookOpen, Shield } from 'lucide-react'
+import { Crown, Gift, MessageSquarePlus, LogIn, LogOut, Check, Loader2, CreditCard, Home as HomeIcon, FlaskConical, BookOpen, Shield } from 'lucide-react'
 import { GATE_COPY, setDevPro, signIn, signOut, useAccount } from '../store/account'
 import { useUI } from '../store/ui'
 import { api } from '../lib/api'
 import { BRAND, PRICE_LABEL } from '../lib/brand'
 import { Button, Modal, toast } from './ui'
 import { track } from '../lib/track'
+import ReferralDialog from './Referral'
 
 const PRO_FEATURES = [
   'Unlimited events',
@@ -156,8 +157,9 @@ export const SignInDialog = () => {
 }
 
 export const AccountMenu = () => {
-  const { user, isPro, cloud, dev } = useAccount()
+  const { user, isPro, paid, compUntil, cloud, dev } = useAccount()
   const [open, setOpen] = useState(false)
+  const [refOpen, setRefOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -178,7 +180,7 @@ export const AccountMenu = () => {
         <div className="absolute right-0 z-[1100] mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl">
           <div className="border-b border-slate-100 px-3 py-2.5">
             <div className="truncate font-medium">{user?.email ?? 'Not signed in'}</div>
-            <div className="text-xs text-slate-500">{isPro ? `Pro · ${PRICE_LABEL}/mo` : 'Free plan · saved in this browser'}</div>
+            <div className="text-xs text-slate-500">{isPro ? (paid ? `Pro · ${PRICE_LABEL}/mo` : `Pro from referrals${compUntil ? ' · until ' + new Date(compUntil.replace(' ', 'T') + 'Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''}`) : 'Free plan · saved in this browser'}</div>
           </div>
           <MenuItem icon={<HomeIcon size={16} />} onClick={() => (useUI.getState().setScreen('home'), setOpen(false))}>
             All events
@@ -192,12 +194,17 @@ export const AccountMenu = () => {
           <MenuItem icon={<MessageSquarePlus size={16} />} onClick={() => (useUI.getState().set({ feedbackOpen: true }), setOpen(false))}>
             Send feedback
           </MenuItem>
-          {!isPro && (
+          {!paid && (
             <MenuItem icon={<Crown size={16} className="text-brand-600" />} onClick={() => (startCheckout(), setOpen(false))}>
               Upgrade — {PRICE_LABEL}/mo
             </MenuItem>
           )}
-          {isPro && user && (
+          {cloud && user && (
+            <MenuItem icon={<Gift size={16} />} onClick={() => (setRefOpen(true), setOpen(false))}>
+              Refer a planner, get free Pro
+            </MenuItem>
+          )}
+          {paid && user && (
             <MenuItem icon={<CreditCard size={16} />} onClick={openPortal}>
               Manage billing
             </MenuItem>
@@ -219,6 +226,7 @@ export const AccountMenu = () => {
           )}
         </div>
       )}
+      {refOpen && <ReferralDialog onClose={() => setRefOpen(false)} />}
     </div>
   )
 }

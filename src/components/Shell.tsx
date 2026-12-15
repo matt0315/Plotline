@@ -43,6 +43,7 @@ const Suppliers = lazy(() => import('../modules/Suppliers/Suppliers'))
 const Budget = lazy(() => import('../modules/Budget/Budget'))
 const Docs = lazy(() => import('../modules/Docs/Docs'))
 const Crew = lazy(() => import('../modules/Crew/Crew'))
+import MadeWith from './MadeWith'
 const PackHome = lazy(() => import('../modules/Pack/PackHome'))
 const ExportDialog = lazy(() => import('./ExportDialog'))
 const ShareDialog = lazy(() => import('./ShareDialog'))
@@ -219,6 +220,7 @@ const ReadOnlyBanner = () => {
       <Button size="sm" onClick={saveCopy}>
         Save a copy to edit
       </Button>
+      <MadeWith source="share" className="max-sm:hidden" />
     </div>
   )
 }

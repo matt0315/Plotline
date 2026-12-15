@@ -10,6 +10,7 @@ import { useAccount } from '../store/account'
 import { budgetTotals, crewCost, lineActual, linePaid, loadList, runDays, runSheet, seatingStats } from './derived'
 import { EVENT_TEMPLATES } from '../data/eventTemplates'
 import { pdfMoneyFor } from './money'
+import { madeWithUrl } from './referral'
 import { kitRows } from './kit'
 import { fmt12 } from './time'
 import { crewHours, dayTitle, eventLength, relLabel, sortShifts } from './roster'
@@ -130,8 +131,13 @@ const drawPlan = async (p: jsPDF, d: EventDoc, x: number, y: number, w: number, 
 /** Free-tier watermark on the current page, sized to the page. */
 export const watermarkPage = (p: jsPDF) => {
   const k = Math.min(W(p), H(p)) / 612
-  p.setFont('helvetica', 'normal').setFontSize(8 * k).setTextColor(180, 180, 200)
-  p.text(`Made with ${BRAND} Free — upgrade to remove this watermark`, W(p) / 2, H(p) - 22 * k, { align: 'center' })
+  // Aimed at whoever opens the PDF (venue, caterer, crew), so it invites them to plan their own, and the line is a link.
+  const line = `Made with ${BRAND} · plan yours free at plotlineapp.online`
+  const y = H(p) - 10 * k
+  p.setFont('helvetica', 'normal').setFontSize(8 * k).setTextColor(100, 100, 150)
+  p.text(line, W(p) / 2, y, { align: 'center' })
+  const w = p.getTextWidth(line)
+  p.link(W(p) / 2 - w / 2, y - 8 * k, w, 11 * k, { url: madeWithUrl('pdf', useAccount.getState().refCode) })
   p.saveGraphicsState()
   p.setGState(new (p as unknown as { GState: new (o: object) => unknown }).GState({ opacity: 0.08 }) as never)
   p.setFont('helvetica', 'bold').setFontSize(64 * k).setTextColor(79, 70, 229)
