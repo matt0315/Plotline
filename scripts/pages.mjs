@@ -2,6 +2,7 @@
 // Edit the words here, not the generated HTML. Each page targets one thing people search for.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { extraPages } from './pages-extra.mjs'
 
 const SITE = 'https://www.plotlineapp.online'
 const OUT = fileURLToPath(new URL('../public/', import.meta.url))
@@ -17,6 +18,19 @@ const NAV = [
   ['/marquee-layout-planner/', 'Marquees'],
   ['/event-run-sheet/', 'Run sheets'],
   ['/help/', 'Help'],
+]
+
+/** Template and guide pages, linked from every page's footer so none is an orphan. */
+const GUIDES = [
+  ['/wedding-day-timeline/', 'Wedding day timeline'],
+  ['/wedding-reception-timeline/', 'Reception timeline'],
+  ['/table-plan-maker/', 'Table plan maker'],
+  ['/wedding-budget-template/', 'Wedding budget template'],
+  ['/event-budget-template/', 'Event budget template'],
+  ['/banquet-seating-layout/', 'Banquet seating layout'],
+  ['/conference-room-setup/', 'Conference room setup'],
+  ['/venue-floor-plan/', 'Venue floor plan'],
+  ['/festival-site-plan/', 'Festival site plan'],
 ]
 
 const FREE_FAQ = {
@@ -230,6 +244,8 @@ const PAGES = [
   },
 ]
 
+PAGES.push(...extraPages({ FREE_FAQ, PRICE }))
+
 /* ---------- Rendering ---------- */
 
 const head = (p, path, extraLd = []) => `<!doctype html>
@@ -265,6 +281,7 @@ ${extraLd.map((ld) => `<script type="application/ld+json">${JSON.stringify(ld)}<
 const footer = `<footer class="site"><div class="w cols">
   <div><b>Plotline</b>Plan the whole event in one place. Free to start, no signup.</div>
   <div><b>Plan</b>${NAV.slice(0, 4).map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</div>
+  <div><b>Guides and templates</b>${GUIDES.map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}</div>
   <div><b>Compare</b><a href="/goodevent-alternative/">GoodEvent alternative</a></div>
   <div><b>Help</b><a href="/help/">How to use Plotline</a><a href="/privacy/">Privacy policy</a><a href="mailto:hello@plotlineapp.online">hello@plotlineapp.online</a></div>
 </div></footer>
@@ -282,6 +299,15 @@ const tableHtml = (t) => `<section class="band"><div class="w">
   ${t.note ? `<p class="note">${t.note}</p>` : ''}
 </div></section>`
 
+/** Pages with a custom CTA tag their link so the app's visits can be traced back to the page. */
+const ctaHref = (p) => (p.cta ? `/?utm_source=seo&utm_medium=page&utm_campaign=${p.slug}` : '/')
+
+const proseHtml = (s, i) => `<section class="band${i % 2 ? '' : ' soft'}"><div class="w">
+  <h2>${s.h2}</h2>
+  <p class="intro">${s.intro}</p>
+  <div class="grid">${s.cards.map(([t, d]) => `<div class="card"><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+</div></section>`
+
 const render = (p) => {
   const path = `/${p.slug}/`
   const ld = [
@@ -294,9 +320,9 @@ const render = (p) => {
   <span class="eyebrow">${p.eyebrow}</span>
   <h1>${p.h1}</h1>
   <p class="lede">${p.lede}</p>
-  <div class="cta"><a class="btn" href="/">Start planning free</a><a class="btn ghost" href="/help/">See how it works</a></div>
+  <div class="cta"><a class="btn" href="${ctaHref(p)}">${p.cta ?? 'Start planning free'}</a><a class="btn ghost" href="/help/">See how it works</a></div>
   <p class="small">No signup · works on laptop, tablet and phone</p>
-  <div class="shot"><img src="/img/${p.hero[0]}" alt="${esc(p.hero[1])}" width="1600" height="1000" fetchpriority="high" /></div>
+  ${p.hero ? `<div class="shot"><img src="/img/${p.hero[0]}" alt="${esc(p.hero[1])}" width="1600" height="1000" fetchpriority="high" /></div>` : ''}
 </div></section>
 
 ${p.compare ? tableHtml(p.compare) : ''}
@@ -308,6 +334,7 @@ ${p.compare ? tableHtml(p.compare) : ''}
 
 ${p.table ? tableHtml(p.table) : ''}
 ${p.sample ? tableHtml(p.sample) : ''}
+${(p.prose ?? []).map(proseHtml).join('\n')}
 
 ${p.split ? `<section class="band"><div class="w split">
   <div><h2>${p.split[2]}</h2><p>${p.split[3]}</p></div>
@@ -327,7 +354,7 @@ ${p.split ? `<section class="band"><div class="w split">
 <section class="final"><div class="w">
   <h2>Plan your event now</h2>
   <p>Answer four questions and get a floor plan, run sheet, budget and supplier list to edit.</p>
-  <a class="btn" href="/">Start planning free</a>
+  <a class="btn" href="${ctaHref(p)}">${p.cta ?? 'Start planning free'}</a>
 </div></section>
 </main>
 ${footer}`
