@@ -9,6 +9,7 @@ import { newGuest } from '../modules/Guests/guestActions'
 import { addFurniture } from '../modules/Layout/layoutActions'
 import { newSupplier } from '../modules/Suppliers/supplierActions'
 import { addMinutes } from '../lib/time'
+import { focusSoon } from './ui'
 
 interface Cmd {
   id: string
@@ -23,6 +24,8 @@ export const CommandPalette = () => {
   const set = useUI((s) => s.set)
   const go = useUI((s) => s.go)
   const doc = useEvent((s) => s.doc)
+  const readOnly = useEvent((s) => s.readOnly)
+  const edits = useEvent((s) => s.edits)
   const [q, setQ] = useState('')
   const [idx, setIdx] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -39,7 +42,7 @@ export const CommandPalette = () => {
   const cmds = useMemo<Cmd[]>(() => {
     if (!doc) return []
     const close = () => set({ palette: false })
-    const base: Cmd[] = [
+    const all: Cmd[] = [
       ...tabs.map((t) => ({ id: `go-${t.id}`, label: `Go to ${t.label}`, icon: t.icon, run: () => go(t.id) })),
       {
         id: 'add-guest',
@@ -60,6 +63,17 @@ export const CommandPalette = () => {
           const s = newSupplier()
           update((d) => void d.suppliers.push(s))
           go('suppliers', s.id)
+        },
+      },
+      {
+        id: 'add-task',
+        label: 'Add task',
+        icon: <Plus size={16} />,
+        run: () => {
+          const id = uid('t')
+          update((d) => void (d.tasks = [...(d.tasks ?? []), { id, title: '' }]))
+          go('tasks')
+          focusSoon(`#task-${id} [data-title]`, 60)
         },
       },
       {
@@ -90,6 +104,8 @@ export const CommandPalette = () => {
       { id: 'feedback', label: 'Send feedback or request a feature', icon: <MessageSquarePlus size={16} />, run: () => set({ palette: false, feedbackOpen: true }) },
       { id: 'home', label: 'All events', icon: <HomeIcon size={16} />, run: () => (close(), useUI.getState().setScreen('home')) },
     ]
+    // On somebody else's link, only offer what works there.
+    const base = readOnly ? all.filter((c) => /^(go-|help|feedback)/.test(c.id) || (c.id === 'add-guest' && edits?.guests)) : all
     if (q.trim().length < 2) return base
     const needle = q.toLowerCase()
     const people: Cmd[] = doc.guests
@@ -101,7 +117,7 @@ export const CommandPalette = () => {
       .slice(0, 4)
       .map((s) => ({ id: s.id, label: s.name, hint: s.category, icon: <StoreIcon size={16} />, run: () => go('suppliers', s.id) }))
     return [...base.filter((c) => c.label.toLowerCase().includes(needle)), ...people, ...sups]
-  }, [doc, q, go, set, tabs])
+  }, [doc, q, go, set, tabs, readOnly, edits])
 
   if (!open) return null
   const run = (c?: Cmd) => c && c.run()

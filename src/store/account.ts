@@ -4,7 +4,7 @@ import { FREE_EVENT_LIMIT } from '../lib/brand'
 import { track } from '../lib/track'
 import { storedRef } from '../lib/referral'
 
-export type GateAction = 'second-event' | 'share' | 'clean-export' | 'cloud-sync' | 'dwg' | 'publish-plan'
+export type GateAction = 'second-event' | 'share' | 'clean-export' | 'cloud-sync' | 'dwg' | 'publish-plan' | 'reminders' | 'rsvp'
 
 export const GATE_COPY: Record<GateAction, string> = {
   'second-event': `The free plan holds ${FREE_EVENT_LIMIT} event. Upgrade to plan as many events as you like.`,
@@ -12,6 +12,8 @@ export const GATE_COPY: Record<GateAction, string> = {
   'clean-export': 'Remove the watermark from your PDF exports.',
   'cloud-sync': 'Sync your events across devices and keep them backed up.',
   dwg: 'DWG files are converted to DXF on our servers. Free plans can import DXF, PDF and images.',
+  reminders: 'Email reminders to you, your client, suppliers and crew when their tasks are due.',
+  rsvp: 'A reply page for your guests. Their answers, meals and allergies go straight into your guest list.',
   'publish-plan': 'Publish your venue plan so organisers can find it and plan on it.',
 }
 
@@ -106,6 +108,7 @@ export const setDevPro = async (on: boolean) => {
   if (on) {
     await (await import('./persistence')).syncUp()
     ;(await import('./kit')).useKit.getState().load()
+    ;(await import('./templates')).useTemplates.getState().load()
   }
 }
 
@@ -133,6 +136,7 @@ const recheck = () => {
         toast('You’re on Pro — everything is unlocked')
         ;(await import('./persistence')).syncUp()
         ;(await import('./kit')).useKit.getState().load()
+        ;(await import('./templates')).useTemplates.getState().load()
       }
     })
 }

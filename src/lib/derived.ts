@@ -9,6 +9,7 @@ import { SITE_KIND_LABEL } from '../data/siteAssets'
 import { lineLoad } from './siteLines'
 import { siteCapacity } from './siteZones'
 import { clearanceIssues, isSeating, seatsLocal } from './geometry'
+import { taskCounts } from './tasks'
 
 /* ---------- Budget ---------- */
 
@@ -76,6 +77,22 @@ export const mealCounts = (guests: Guest[]) => {
   }
   return { list: [...m.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])), none }
 }
+
+/** Told apart by people with the common kinds of colour blindness, and dark enough for white initials. */
+const MEAL_COLORS = ['#0072b2', '#c2410c', '#047857', '#b4457f', '#6d28d9', '#8c6d1f', '#0e7490', '#991b1b', '#4d7c0f', '#475569']
+export const NO_MEAL = '#cbd5e1'
+
+export interface MealColor {
+  name: string
+  color: string
+  n: number
+}
+
+/** A colour for each meal, by lower-case name. In alphabetical order, so they don't shuffle as replies come in. */
+export const mealColors = (guests: Guest[]) =>
+  new Map(
+    [...mealCounts(guests).list].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n], i): [string, MealColor] => [name.toLowerCase(), { name, n, color: MEAL_COLORS[i % MEAL_COLORS.length] }]),
+  )
 
 export const initials = (name: string) =>
   name
@@ -175,10 +192,14 @@ export const ruleClashes = (d: EventDoc) =>
 
 /* ---------- What to do next ---------- */
 
-export type Tab = 'pack' | 'overview' | 'layout' | 'site' | 'guests' | 'run' | 'suppliers' | 'budget' | 'docs' | 'crew'
+export type Tab = 'pack' | 'overview' | 'tasks' | 'mood' | 'layout' | 'site' | 'guests' | 'run' | 'suppliers' | 'budget' | 'docs' | 'crew'
 
 export const nextSteps = (d: EventDoc): { text: string; tab: Tab }[] => {
   const out: { text: string; tab: Tab }[] = []
+  const todo = taskCounts(d)
+  if (todo.overdue) out.push({ text: `${todo.overdue} task${todo.overdue === 1 ? ' is' : 's are'} overdue`, tab: 'tasks' })
+  if (todo.week) out.push({ text: `${todo.week} task${todo.week === 1 ? '' : 's'} due in the next 7 days`, tab: 'tasks' })
+  if (!todo.total) out.push({ text: 'Start your checklist', tab: 'tasks' })
   const st = seatingStats(d)
   const at = d.venue.name.split(',')[0].trim()
   if (d.type !== 'festival') {

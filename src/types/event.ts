@@ -279,6 +279,96 @@ export interface Guest {
   notes: string
   plusOneOf?: ID
   seat?: Seat
+  /** Sub-events they're invited to (rehearsal dinner, brunch), and their answer to each. */
+  parts?: Record<ID, Rsvp>
+  /** Who put them on the list, when it wasn't the organiser. */
+  from?: 'client' | 'rsvp'
+  /** What they last told us on the RSVP page. */
+  reply?: GuestReply
+}
+
+export interface GuestReply {
+  /** UTC ISO time. */
+  at: string
+  message?: string
+  /** What they typed, so a second reply replaces their first rather than adding to it. */
+  dietary?: string
+  needs?: string
+}
+
+/** Another gathering around the main event with its own guest list: a rehearsal dinner, a brunch. */
+export interface SubEvent {
+  id: ID
+  name: string
+  date: string
+  time: string
+  place: string
+}
+
+/** The page guests reply on. The link itself is kept on the server; these are its settings. */
+export interface RsvpPage {
+  message: string
+  /** Reply by this date. The page closes the day after. */
+  closes: string
+  /** Meals to choose from. None = we don't ask. */
+  meals: string[]
+  askDietary: boolean
+  askNeeds: boolean
+  /** Sub-events to leave off the page. */
+  skipParts?: ID[]
+  /** Anyone can reply, not just people already on the list. */
+  open?: boolean
+}
+
+/** Who a task is for. Missing = the organiser. */
+export interface TaskWho {
+  kind: 'client' | 'supplier' | 'crew'
+  /** Supplier or crew id. */
+  id?: ID
+}
+
+export interface Task {
+  id: ID
+  title: string
+  notes?: string
+  /** Due this many days before the event (negative = after it), so it moves if the date does. */
+  before?: number
+  /** Or due on a fixed date, whatever happens to the event's. */
+  date?: string
+  who?: TaskWho
+  /** UTC ISO time it was ticked off, and by whom if it wasn't the organiser. */
+  done?: string
+  doneBy?: string
+  /** Never shown on any shared link. */
+  private?: boolean
+}
+
+/** Emails about tasks coming due. Sent by the server each morning. */
+export interface Reminders {
+  on: boolean
+  /** The organiser's time zone, e.g. "Australia/Perth". */
+  tz: string
+  me: boolean
+  client: boolean
+  suppliers: boolean
+  crew: boolean
+}
+
+export interface MoodPin {
+  id: ID
+  /** JPEG, PNG or WebP data URL, shrunk before it's stored. */
+  image: string
+  w: number
+  h: number
+  caption?: string
+  /** Set when the client added it. */
+  from?: 'client'
+}
+
+export interface MoodBoard {
+  notes: string
+  colors: string[]
+  pins: MoodPin[]
 }
 
 export type Phase = 'setup' | 'event' | 'breakdown'
@@ -476,6 +566,17 @@ export interface EventDoc {
   shifts: Shift[]
   budget: BudgetLine[]
   tablePlan?: TablePlanStyle
+  /** Checklist. Missing on events from before it existed. */
+  tasks?: Task[]
+  /** Who the event is for: the couple, or the company contact. */
+  client?: { name: string; email: string }
+  /** Sub-events with their own guest lists. */
+  parts?: SubEvent[]
+  rsvp?: RsvpPage
+  reminders?: Reminders
+  mood?: MoodBoard
+  /** The last change from a link that's been merged into this copy. The server holds the rest until it is. */
+  inbox?: number
 
   meta: { created: string; updated: string; schemaVersion: number }
 }
@@ -513,10 +614,10 @@ export const SCHEMA_VERSION = 1
 
 /* ---------- Packs: a live link for one audience ---------- */
 
-/** Who a pack is for: one supplier, a crew team (a roster section), one crew member, or the public (the visitor page). */
+/** Who a pack is for: one supplier, a crew team (a roster section), one crew member, the client, or the public (the visitor page). */
 export interface PackAudience {
-  kind: 'supplier' | 'team' | 'crew' | 'public'
-  /** Supplier or crew id; for a team, the roster section name; 'visitors' for the public page. */
+  kind: 'supplier' | 'team' | 'crew' | 'public' | 'client'
+  /** Supplier or crew id; for a team, the roster section name; 'visitors' for the public page, 'client' for the client. */
   id: string
   label: string
 }
@@ -532,6 +633,21 @@ export interface PackOptions {
   dietary: boolean
   /** Other suppliers' and crew's phone numbers. */
   contacts: boolean
+  /** The client's link only: the guest list, which they can edit… */
+  guests?: boolean
+  /** …every task rather than just theirs… */
+  tasks?: boolean
+  /** …the mood board, which they can add to… */
+  mood?: boolean
+  /** …and the budget, to look at. */
+  budget?: boolean
+}
+
+/** What someone with a link may change. */
+export interface LinkEdits {
+  guests: boolean
+  tasks: boolean
+  mood: boolean
 }
 
 export interface Pack {

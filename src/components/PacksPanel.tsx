@@ -99,7 +99,7 @@ export const PacksPanel = () => {
   return (
     <div>
       <p className="mb-3 text-sm text-slate-600">
-        A live link for each supplier, team or person with just their times, their forms and the extras you tick. Guest names, the budget and quotes are never included. The visitor page is for the public: the map and what’s on, nothing else.
+        A live link for each supplier, team or person with just their times, their tasks, their forms and the extras you tick. They can tick their tasks off. Guest names, the budget and quotes are never included. The visitor page is for the public: the map and what’s on, nothing else.
         {audiences.length === 1 && ' Add suppliers or build a crew roster and each one can get their own pack.'}
       </p>
       <div className="scroll-thin -mx-1 max-h-[55vh] space-y-4 overflow-y-auto px-1">

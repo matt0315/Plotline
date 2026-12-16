@@ -180,7 +180,7 @@ export const extraPages = ({ FREE_FAQ, PRICE }) => [
     hero: ['guests.jpg', 'A wedding guest list in Plotline with RSVPs, dietary needs and table numbers'],
     cta: 'Plan yours free',
     features: [
-      ['Start from your guest list', 'Paste names from a spreadsheet or import a CSV. Groups, emails, RSVPs and dietary needs come with them.'],
+      ['Start from your guest list', 'Paste names from a spreadsheet, or import an Excel or CSV file. Groups, emails, RSVPs, meals and dietary needs come with them.'],
       ['Seat by dragging or automatically', 'Drag a guest onto a chair, or use Auto-seat to fill tables and keep groups and couples together.'],
       ['Tables that fit the room', 'Round tables, a head table or long tables from trestles, placed on a to-scale plan with walkways checked.'],
       ['Dietary needs by table', 'Each guest’s dietary note goes with them, so the caterer’s sheet shows what each table needs.'],
@@ -202,14 +202,14 @@ export const extraPages = ({ FREE_FAQ, PRICE }) => [
     split: ['floor-plan.jpg', 'A Plotline floor plan with round tables, dance floor and bar, checked for walkways', 'The table plan is the floor plan', 'Because tables are placed on a to-scale plan, you can see who sits near the speakers, the dance floor or the bar before you print anything.'],
     steps: [
       ['Start your event', 'Choose Wedding or Party and your guest count.'],
-      ['Add your guests', 'Paste the list or import a CSV.'],
+      ['Add your guests', 'Paste the list, or import an Excel or CSV file.'],
       ['Seat everyone', 'Auto-seat, then drag to adjust.'],
       ['Print your table plan', 'Pick a layout and download the PDF.'],
     ],
     faq: [
       { q: 'What is a table plan?', a: 'A table plan shows which guests sit at which table. Some people call it a seating chart or seating plan. Plotline makes the plan, the guest-facing board and the cards from the same guest list.' },
       { q: 'Can I make a table plan for a party, not just a wedding?', a: 'Yes. Choose Party, Corporate or Wedding at the start. The tools are the same: tables, guests, seating and printing.' },
-      { q: 'Can I import my guest list from Excel or Google Sheets?', a: 'Yes. Paste the rows or upload a CSV. Plotline recognises columns like name, group, email, RSVP and dietary.' },
+      { q: 'Can I import my guest list from Excel or Google Sheets?', a: 'Yes. Upload the Excel file or a CSV, or paste the rows. Plotline recognises columns like name, group, email, RSVP and dietary.' },
       { q: 'Is my guest list stored online?', a: 'On the free plan your event is saved in your browser on your device. If you sign in on Pro, it syncs to your account so you can use it on other devices.' },
       FREE_FAQ,
     ],

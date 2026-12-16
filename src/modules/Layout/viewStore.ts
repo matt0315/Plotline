@@ -20,6 +20,8 @@ interface LayoutViewState {
   snap: boolean
   hidden: Layer[]
   showSeats: boolean
+  /** Colour chairs by meal, for whoever is serving. */
+  mealColors: boolean
   measure: { a: { x: number; y: number }; b: { x: number; y: number } } | null
   panel: 'inspector' | 'guests' | 'library' | null
   /** Tap-to-seat on touch: a guest waiting for a table tap. */
@@ -46,6 +48,7 @@ export const useLayoutView = create<LayoutViewState>((set) => ({
   snap: true,
   hidden: [],
   showSeats: true,
+  mealColors: false,
   measure: null,
   armed: null,
   fill: null,

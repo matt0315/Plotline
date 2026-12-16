@@ -33,6 +33,12 @@
   // Magic-link sign-in emails. Onboard the domain with: npx wrangler email sending enable plotlineapp.online
   "send_email": [{ "name": "EMAIL" }],
 
+  // Checks each hour for checklist reminders due at 8 am in the organiser's time zone.
+  "triggers": { "crons": ["5 * * * *"] },
+
+  // Public forms (RSVP pages, client edits): 30 requests a minute per address and link.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
+
   "vars": {
     "APP_ENV": "production",
     "APP_URL": "https://www.plotlineapp.online",

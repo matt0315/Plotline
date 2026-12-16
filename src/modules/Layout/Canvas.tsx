@@ -7,7 +7,7 @@ import { TENT_TYPES } from '../../data/tents'
 import { regionFor, regionPoly } from '../../lib/fill'
 import { blockedSeats } from '../../lib/sightlines'
 import { clearanceIssues, footprint, hitTest, isRound, isTable, pointInPoly, seatAngle, seatsLocal, CHAIR, rotate, snap as snapTo, toLocal, toWorld, fmtM, fmtFt, type Pt } from '../../lib/geometry'
-import { seatMap } from '../../lib/derived'
+import { mealColors, seatMap } from '../../lib/derived'
 import { BasePlanImage, Defs, ItemShape, SpaceOutline, drawOrder, planBounds } from './render'
 import { SNAP, useLayoutView, type View } from './viewStore'
 import { decksForSize, stageSize } from '../../lib/staging'
@@ -69,7 +69,7 @@ const parseLength = (s: string): number | null => {
 export const Canvas = () => {
   const d = useEvent((s) => s.doc)!
   const readOnly = useEvent((s) => s.readOnly)
-  const { view, size, selected, tool, snap, hidden, showSeats, measure, set, select, fill, fillPreview, chairEdit, chairSel } = useLayoutView()
+  const { view, size, selected, tool, snap, hidden, showSeats, measure, set, select, fill, fillPreview, chairEdit, chairSel, mealColors: byMeal } = useLayoutView()
   const basePlan = d.layout.basePlan
   const plan = usePlan(basePlan?.planId)
   const wrap = useRef<HTMLDivElement>(null)
@@ -82,6 +82,7 @@ export const Canvas = () => {
   const fitted = useRef(false)
 
   const seats = useMemo(() => seatMap(d.guests), [d.guests])
+  const meals = useMemo(() => (byMeal ? mealColors(d.guests) : undefined), [byMeal, d.guests])
   const visible = useMemo(() => d.layout.items.filter((i) => !hidden.includes(i.layer)), [d.layout.items, hidden])
   const ordered = useMemo(() => {
     return drawOrder(visible)
@@ -549,7 +550,7 @@ export const Canvas = () => {
           ))}
           {plan && basePlan && <BasePlanImage plan={plan} placement={basePlan} />}
           {ordered.map((i) => (
-            <ItemShape key={i.id} item={i} seats={seats} showSeats={showSeats} highlightSeat={hoverSeat?.itemId === i.id ? hoverSeat.index : undefined} blocked={blockedBy.get(i.id)} />
+            <ItemShape key={i.id} item={i} seats={seats} meals={meals} showSeats={showSeats} highlightSeat={hoverSeat?.itemId === i.id ? hoverSeat.index : undefined} blocked={blockedBy.get(i.id)} />
           ))}
 
           {/* Spacing warnings */}

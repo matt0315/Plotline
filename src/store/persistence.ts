@@ -6,6 +6,7 @@
 import { get, set, del } from 'idb-keyval'
 import type { EventDoc, EventSummary, KitEntry, VenuePlan } from '../types/event'
 import { api, blobToDataUrl } from '../lib/api'
+import type { SavedTemplate } from '../lib/templates'
 import { cloudActive } from './account'
 
 export interface Storage {
@@ -191,25 +192,33 @@ export interface KitDoc {
   updated: string
 }
 
-const EMPTY_KIT: KitDoc = { entries: [], updated: '' }
+export interface TemplatesDoc {
+  entries: SavedTemplate[]
+  updated: string
+}
 
 /** Newest of this browser's copy and (on Pro) the account's copy. */
-export const loadKit = async (): Promise<KitDoc> => {
-  const here = (await get<KitDoc>('kit')) ?? EMPTY_KIT
+const loadMine = async <T extends KitDoc | TemplatesDoc>(key: 'kit' | 'templates'): Promise<T> => {
+  const here = (await get<T>(key)) ?? ({ entries: [], updated: '' } as unknown as T)
   if (!cloudActive()) return here
-  const there = await api<KitDoc>('/api/kit').catch(() => null)
+  const there = await api<T>(`/api/${key}`).catch(() => null)
   if (there && there.updated > here.updated) {
-    await set('kit', there)
+    await set(key, there)
     return there
   }
-  if (here.updated && (!there || here.updated > there.updated)) await api('/api/kit', { method: 'PUT', json: here }).catch(() => {})
+  if (here.updated && (!there || here.updated > there.updated)) await api(`/api/${key}`, { method: 'PUT', json: here }).catch(() => {})
   return here
 }
 
-export const saveKit = async (kit: KitDoc) => {
-  await set('kit', kit)
-  if (cloudActive()) await api('/api/kit', { method: 'PUT', json: kit })
+const saveMine = async (key: 'kit' | 'templates', value: KitDoc | TemplatesDoc) => {
+  await set(key, value)
+  if (cloudActive()) await api(`/api/${key}`, { method: 'PUT', json: value })
 }
+
+export const loadKit = () => loadMine<KitDoc>('kit')
+export const saveKit = (kit: KitDoc) => saveMine('kit', kit)
+export const loadTemplates = () => loadMine<TemplatesDoc>('templates')
+export const saveTemplates = (t: TemplatesDoc) => saveMine('templates', t)
 export const localStorageAdapter = local
 
 /**

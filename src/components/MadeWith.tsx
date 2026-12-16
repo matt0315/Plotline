@@ -4,7 +4,7 @@ import { track } from '../lib/track'
 import { BRAND } from '../lib/brand'
 
 /** "Made with Plotline — plan yours free": shown to people who open someone else's shared plan. */
-export default function MadeWith({ source, className = '' }: { source: 'share' | 'pack'; className?: string }) {
+export default function MadeWith({ source, className = '' }: { source: 'share' | 'pack' | 'rsvp'; className?: string }) {
   const ref = useUI((s) => s.shareRef)
   return (
     <a

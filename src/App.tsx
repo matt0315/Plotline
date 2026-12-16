@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { useEvent } from './store/event'
 import { useUI } from './store/ui'
@@ -6,6 +6,8 @@ import { useAccount } from './store/account'
 import { openEvent } from './store/actions'
 import { seedPlan } from './store/plans'
 import { loadCloudShare, readShareHash } from './lib/share'
+import { linkEdits } from './lib/packs'
+import { startLinkSync } from './store/linkSync'
 import { Shell } from './components/Shell'
 import { Onboarding } from './components/Onboarding'
 import { Home } from './components/Home'
@@ -14,6 +16,8 @@ import { FeedbackDialog } from './components/Feedback'
 import { toast } from './components/ui'
 import { track } from './lib/track'
 import { captureRef } from './lib/referral'
+
+const RsvpPage = lazy(() => import('./modules/Rsvp/RsvpPage'))
 
 let booted = false
 const boot = async () => {
@@ -30,6 +34,7 @@ const boot = async () => {
   }
   // Your kit prices the load list and budget, so load it before anything reads them.
   import('./store/kit').then(({ useKit }) => useKit.getState().load())
+  import('./store/templates').then(({ useTemplates }) => useTemplates.getState().load())
   // Pro and signed in: upload anything made on this device before signing in.
   import('./store/persistence')
     .then(({ syncUp }) => syncUp())
@@ -44,6 +49,15 @@ const boot = async () => {
     setTimeout(() => useAccount.getState().refresh(), 2500)
   }
 
+  // A guest replying to an invitation: just that page, none of the planner.
+  const rsvp = params.get('r')
+  if (rsvp) {
+    document.head.append(Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex' }))
+    track('rsvp_view')
+    useUI.getState().set({ shareToken: rsvp })
+    return useUI.getState().setScreen('rsvp')
+  }
+
   // Shared links open read-only and never touch local storage.
   const token = params.get('s')
   if (!token) track('app_open')
@@ -52,14 +66,16 @@ const boot = async () => {
     document.head.append(Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex' }))
     const shared = await loadCloudShare(token)
     if (shared) {
-      track(shared.pack?.audience.kind === 'public' ? 'visitor_view' : shared.pack ? 'pack_view' : 'shared_view', shared.pack?.audience.kind === 'public' ? undefined : shared.pack?.audience.kind)
+      track(shared.pack?.audience.kind === 'public' ? 'visitor_view' : shared.pack?.audience.kind === 'client' ? 'client_view' : shared.pack ? 'pack_view' : 'shared_view', shared.pack?.audience.kind === 'public' || shared.pack?.audience.kind === 'client' ? undefined : shared.pack?.audience.kind)
       if (shared.plan) seedPlan(shared.plan)
       if (shared.aerial) seedPlan(shared.aerial)
-      useEvent.getState().open(shared.doc, { readOnly: true })
+      const edits = shared.pack && linkEdits(shared.pack)
+      useEvent.getState().open(shared.doc, { readOnly: true, edits })
       const form = params.get('form')
       // An embedded visitor map opens straight on the map.
       const map = params.get('view') === 'map' && (shared.pack?.opts.site ?? true)
       useUI.getState().set({ tab: form ? 'docs' : map ? 'site' : shared.pack ? 'pack' : 'overview', focusId: form, shareToken: token, shareRef: shared.ref, pack: shared.pack })
+      if (edits) startLinkSync(token, shared.doc)
       return useUI.getState().setScreen('workspace')
     }
     toast('That share link has expired or been turned off')
@@ -73,6 +89,12 @@ const boot = async () => {
 
   await useEvent.getState().refreshEvents()
   const events = useEvent.getState().events
+  // A reminder email opens its own event.
+  const wanted = params.get('e')
+  if (wanted) {
+    history.replaceState(null, '', location.pathname)
+    if (events.some((e) => e.id === wanted) && (await openEvent(wanted))) return useUI.getState().go('tasks')
+  }
   if (events.length && (await openEvent(events[0].id))) return
   useUI.getState().setScreen('onboarding')
 }
@@ -94,6 +116,11 @@ export default function App() {
       )}
       {screen === 'onboarding' && <Onboarding />}
       {screen === 'home' && <Home />}
+      {screen === 'rsvp' && (
+        <Suspense>
+          <RsvpPage />
+        </Suspense>
+      )}
       {screen === 'workspace' && hasDoc && <Shell />}
       <UpgradeDialog />
       <SignInDialog />

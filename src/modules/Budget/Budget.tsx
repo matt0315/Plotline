@@ -1,5 +1,6 @@
 import { Plus, Trash2, Link2, Wallet, HardHat, Package } from 'lucide-react'
 import { CurrencyPicker } from '../../components/CurrencyPicker'
+import { TemplatesButton } from '../../components/Templates'
 import type { BudgetLine } from '../../types/event'
 import { useEvent, update, useMoney } from '../../store/event'
 import { useUI } from '../../store/ui'
@@ -53,6 +54,7 @@ export default function Budget() {
         actions={
           <>
             <CurrencyPicker />
+            {!readOnly && <TemplatesButton kind="budget" />}
             {!readOnly && (
               <Button variant="primary" onClick={() => add()}>
                 <Plus size={16} /> Add line

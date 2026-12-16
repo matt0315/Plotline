@@ -7,19 +7,20 @@ import { StaticPlan } from '../modules/Layout/render'
 import { storage } from '../store/persistence'
 import { usePlans } from '../store/plans'
 import { useAccount } from '../store/account'
-import { budgetTotals, crewCost, lineActual, linePaid, loadList, runDays, runSheet, seatingStats } from './derived'
+import { NO_MEAL, budgetTotals, crewCost, lineActual, linePaid, loadList, mealColors, mealCounts, runDays, runSheet, seatingStats } from './derived'
 import { EVENT_TEMPLATES } from '../data/eventTemplates'
 import { pdfMoneyFor } from './money'
 import { madeWithUrl } from './referral'
 import { kitRows } from './kit'
 import { fmt12 } from './time'
+import { beforeLabel, dateText, dueDate, sortTasks, whoLabel } from './tasks'
 import { crewHours, dayTitle, eventLength, relLabel, sortShifts } from './roster'
 import { isSeating, seatsLocal } from './geometry'
 import { BRAND } from './brand'
 import { slug } from './share'
 import { track } from './track'
 
-export type Section = 'cover' | 'layout' | 'site' | 'seating' | 'placecards' | 'guests' | 'run' | 'suppliers' | 'crew' | 'budget' | 'load'
+export type Section = 'cover' | 'layout' | 'site' | 'seating' | 'placecards' | 'guests' | 'run' | 'tasks' | 'suppliers' | 'crew' | 'budget' | 'load'
 
 export const SECTION_LABELS: Record<Section, string> = {
   cover: 'Cover & summary',
@@ -29,6 +30,7 @@ export const SECTION_LABELS: Record<Section, string> = {
   placecards: 'Place cards',
   guests: 'Guest list',
   run: 'Run sheet',
+  tasks: 'Checklist',
   suppliers: 'Suppliers',
   crew: 'Crew roster',
   budget: 'Budget',
@@ -75,7 +77,7 @@ const newPage = (p: jsPDF, first: { v: boolean }, orientation: 'portrait' | 'lan
 }
 
 /** Floor plan as vector, falling back to a raster if the SVG converter trips. */
-const drawPlan = async (p: jsPDF, d: EventDoc, x: number, y: number, w: number, h: number) => {
+const drawPlan = async (p: jsPDF, d: EventDoc, x: number, y: number, w: number, h: number, meals?: ReturnType<typeof mealColors>) => {
   const bp = d.layout.basePlan
   const plan = bp ? (usePlans.getState().cache[bp.planId] ?? (await storage().loadPlan(bp.planId))) : null
   const markup = renderToStaticMarkup(
@@ -83,6 +85,7 @@ const drawPlan = async (p: jsPDF, d: EventDoc, x: number, y: number, w: number, 
       items: d.layout.items,
       spaces: d.layout.spaces,
       guests: d.guests,
+      meals,
       base: plan && bp ? { plan, placement: bp } : undefined,
     }),
   )
@@ -156,7 +159,7 @@ const stamp = (p: jsPDF, d: EventDoc, watermark: boolean) => {
   }
 }
 
-export const exportPack = async (d: EventDoc, sections: Section[]) => {
+export const exportPack = async (d: EventDoc, sections: Section[], opts: { meals?: boolean } = {}) => {
   /** "9:00 am", or "Day before 9:00 am" when they arrive on another day. */
   const arrives = (s: EventDoc['suppliers'][number]) => (s.arrival ? `${s.arrivalDay ? relLabel(s.arrivalDay, eventLength(d)) + ' ' : ''}${fmt12(s.arrival)}` : '')
   track('export', sections.length === 1 ? sections[0] : 'pack')
@@ -201,7 +204,20 @@ export const exportPack = async (d: EventDoc, sections: Section[]) => {
   if (has('layout')) {
     newPage(p, first, 'landscape')
     const y = heading(p, 'Floor plan', [d.layout.setup?.name, `${seatingStats(d).capacity} seats`, ...d.layout.spaces.map((s) => `${s.name} ${s.w.toFixed(1)}×${s.h.toFixed(1)} m${s.guess ? ' (size not confirmed)' : ''}`)].filter(Boolean).join(' · '))
-    await drawPlan(p, d, M, y, W(p) - M * 2, H(p) - y - 60)
+    const meals = opts.meals ? mealColors(d.guests) : undefined
+    const key = meals ? [...meals.values()].map((m) => ({ label: `${m.name} (${m.n})`, color: m.color })) : []
+    const none = meals ? mealCounts(d.guests).none : 0
+    if (none) key.push({ label: `Not chosen (${none})`, color: NO_MEAL })
+    const cols = 5
+    const keyH = key.length ? Math.ceil(key.length / cols) * 13 + 10 : 0
+    await drawPlan(p, d, M, y, W(p) - M * 2, H(p) - y - 60 - keyH, meals)
+    key.forEach((m, i) => {
+      const cw = (W(p) - M * 2) / cols
+      const kx = M + (i % cols) * cw
+      const ky = H(p) - 60 - keyH + 28 + Math.floor(i / cols) * 13
+      p.setFillColor(m.color).rect(kx, ky - 7, 8, 8, 'F')
+      p.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...INK).text(p.splitTextToSize(m.label, cw - 18)[0], kx + 12, ky)
+    })
   }
 
   if (has('site')) {
@@ -314,6 +330,23 @@ export const exportPack = async (d: EventDoc, sections: Section[]) => {
       y,
       ['Name', 'Side & group', 'RSVP', 'Meal', 'Dietary & allergies', 'Access needs', 'Table'],
       [...d.guests].sort((a, b) => a.name.localeCompare(b.name)).map((g) => [g.name, [g.side, g.group].filter(Boolean).join(' · '), g.rsvp, g.meal ?? '', g.dietary, g.needs ?? '', g.seat ? tableName(g.seat.itemId) : '']),
+    )
+  }
+
+  if (has('tasks')) {
+    newPage(p, first, 'portrait')
+    // The pack goes to the team, so tasks marked private stay out of it.
+    const list = sortTasks((d.tasks ?? []).filter((t) => !t.private), d.date)
+    const y = heading(p, 'Checklist', `${list.filter((t) => t.done).length} of ${list.length} done`)
+    table(
+      p,
+      y,
+      ['', 'Task', 'Due', 'Who'],
+      [...list.filter((t) => !t.done), ...list.filter((t) => t.done)].map((t) => {
+        const due = dueDate(t, d.date)
+        return [t.done ? 'Done' : '', [t.title, t.notes].filter(Boolean).join('\n'), due ? dateText(due) : t.before != null ? beforeLabel(t.before) : '', whoLabel(d, t.who)]
+      }),
+      { columnStyles: { 0: { cellWidth: 38 }, 2: { cellWidth: 100 }, 3: { cellWidth: 110 } } },
     )
   }
 

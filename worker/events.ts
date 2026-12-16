@@ -1,7 +1,9 @@
 import type { EventDoc, Pack } from '../src/types/event'
 import { type AppEnv, HttpError, json, randomToken, readJson, requirePro, requireUser } from './lib'
 import { packByToken } from './packs'
-import { packDoc } from '../src/lib/packs'
+import { packDoc, sharedDoc } from '../src/lib/packs'
+import { overlay } from './changes'
+import { validZone } from './reminders'
 import { countView } from './comments'
 import { ensureRefCode } from './referral'
 
@@ -45,7 +47,7 @@ export const putEvent = async (req: Request, env: AppEnv, id: string) => {
   if (!ID.test(id)) throw new HttpError(400, 'Bad event id')
   const text = await req.text()
   if (text.length > 50_000_000) throw new HttpError(413, 'Event is too large')
-  let doc: { id?: string; name?: string; type?: string; date?: string; meta?: { updated?: string } }
+  let doc: { id?: string; name?: string; type?: string; date?: string; meta?: { updated?: string }; inbox?: number; reminders?: { on?: boolean; tz?: string } }
   try {
     doc = JSON.parse(text)
   } catch {
@@ -57,10 +59,10 @@ export const putEvent = async (req: Request, env: AppEnv, id: string) => {
 
   await env.FILES.put(docKey(u.id, id), text, { httpMetadata: { contentType: 'application/json' } })
   await env.DB.prepare(
-    `INSERT INTO events (id, owner, name, type, date, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET name = excluded.name, type = excluded.type, date = excluded.date, updated_at = excluded.updated_at`,
+    `INSERT INTO events (id, owner, name, type, date, updated_at, inbox_seq, remind_tz) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET name = excluded.name, type = excluded.type, date = excluded.date, updated_at = excluded.updated_at, inbox_seq = excluded.inbox_seq, remind_tz = excluded.remind_tz`,
   )
-    .bind(id, u.id, String(doc.name ?? '').slice(0, 200), String(doc.type ?? 'private'), doc.date || null, doc.meta?.updated ?? new Date().toISOString())
+    .bind(id, u.id, String(doc.name ?? '').slice(0, 200), String(doc.type ?? 'private'), doc.date || null, doc.meta?.updated ?? new Date().toISOString(), Math.max(0, Math.round(Number(doc.inbox) || 0)), doc.reminders?.on ? validZone(doc.reminders.tz) : null)
     .run()
   return json({ ok: true })
 }
@@ -74,6 +76,10 @@ export const deleteEvent = async (req: Request, env: AppEnv, id: string) => {
     env.DB.prepare('DELETE FROM packs WHERE event_id = ?').bind(id),
     env.DB.prepare('DELETE FROM comments WHERE event_id = ?').bind(id),
     env.DB.prepare('DELETE FROM link_views WHERE event_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM changes WHERE event_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM reminders_sent WHERE event_id = ?').bind(id),
+    // Anyone who asked us to stop emailing stays on record, or the next event would start again.
+    env.DB.prepare('DELETE FROM reminder_people WHERE event_id = ? AND stopped = 0').bind(id),
     env.DB.prepare('DELETE FROM events WHERE id = ?').bind(id),
   ])
   return json({ ok: true })
@@ -103,22 +109,33 @@ export const revokeShare = async (req: Request, env: AppEnv, id: string) => {
   return json({ ok: true })
 }
 
-/** A whole-event share link, or a pack for one audience — which gets the event cut down to their part. */
-const byToken = async (env: AppEnv, token: string) => {
+export const loadEvent = async (env: AppEnv, owner: string, id: string) => {
+  const obj = await env.FILES.get(docKey(owner, id))
+  return obj ? ((await obj.json()) as EventDoc) : null
+}
+
+/** The whole event behind a link, with changes that are still waiting to be merged laid over it. */
+export const loadByToken = async (env: AppEnv, token: string) => {
   if (!token || token.length < 16) throw new HttpError(404, 'Link not found')
   const shared = await env.DB.prepare('SELECT id, owner FROM events WHERE share_token = ?').bind(token).first<{ id: string; owner: string }>()
   const found: { row: { id: string; owner: string }; pack?: Pack } | null = shared ? { row: shared } : await packByToken(env, token)
   if (!found) throw new HttpError(404, 'This link has expired or been turned off')
-  const obj = await env.FILES.get(docKey(found.row.owner, found.row.id))
-  if (!obj) throw new HttpError(404, 'Link not found')
-  const full = (await obj.json()) as EventDoc
-  return { row: found.row, pack: found.pack, doc: found.pack ? packDoc(full, found.pack) : full }
+  const full = await loadEvent(env, found.row.owner, found.row.id)
+  if (!full) throw new HttpError(404, 'Link not found')
+  return { row: found.row, pack: found.pack, full: await overlay(env, full) }
+}
+
+/** A whole-event share link, or a pack for one audience — which gets the event cut down to their part. */
+const byToken = async (env: AppEnv, token: string) => {
+  const { row, pack, full } = await loadByToken(env, token)
+  return { row, pack, doc: pack ? packDoc(full, pack) : sharedDoc(full) }
 }
 
 /** Anyone with the link: the event, plus metadata for its venue drawing (and which pack it is). */
 export const getShared = async (req: Request, env: AppEnv, token: string) => {
   const { doc, pack, row: ev } = await byToken(env, token)
-  await countView(req, env, token, ev.id, ev.owner).catch(() => {})
+  // A page that's already open checks for news now and then; that isn't another visit.
+  if (!new URL(req.url).searchParams.has('again')) await countView(req, env, token, ev.id, ev.owner).catch(() => {})
   const row = (id?: string) => (id ? env.DB.prepare('SELECT * FROM venue_plans WHERE id = ?').bind(id).first() : null)
   const plan = await row(doc.layout?.basePlan?.planId)
   const aerial = await row(doc.site?.overlay?.planId)

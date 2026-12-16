@@ -21,8 +21,11 @@ import {
   Cloud,
   Eye,
   Package,
+  ListChecks,
+  Images,
 } from 'lucide-react'
 import { useEvent, useMoney } from '../store/event'
+import { useInbox } from '../store/inbox'
 import { useUI } from '../store/ui'
 import { useAccount } from '../store/account'
 import { budgetTotals, seatingStats, type Tab } from '../lib/derived'
@@ -35,6 +38,8 @@ import { CommentsButton } from './Comments'
 import { Overview } from '../modules/Overview'
 import { duplicateEvent } from '../store/actions'
 
+const Checklist = lazy(() => import('../modules/Checklist/Checklist'))
+const MoodBoard = lazy(() => import('../modules/Mood/MoodBoard'))
 const Layout = lazy(() => import('../modules/Layout/Layout'))
 const SiteMap = lazy(() => import('../modules/SiteMap/SiteMap'))
 const Guests = lazy(() => import('../modules/Guests/Guests'))
@@ -53,12 +58,14 @@ const CommentsDialog = lazy(() => import('./Comments'))
 export const TABS: { id: Tab; label: string; icon: ReactNode; short?: string }[] = [
   { id: 'pack', label: 'Your pack', icon: <Package size={18} />, short: 'Pack' },
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={18} /> },
+  { id: 'tasks', label: 'Checklist', icon: <ListChecks size={18} />, short: 'Tasks' },
   { id: 'layout', label: 'Floor plan', icon: <LayoutGrid size={18} />, short: 'Floor' },
   { id: 'site', label: 'Site map', icon: <MapIcon size={18} />, short: 'Site' },
   { id: 'guests', label: 'Guests', icon: <Users size={18} /> },
   { id: 'run', label: 'Run sheet', icon: <Clock size={18} />, short: 'Run' },
   { id: 'suppliers', label: 'Suppliers', icon: <Store size={18} /> },
   { id: 'budget', label: 'Budget', icon: <Wallet size={18} /> },
+  { id: 'mood', label: 'Mood board', icon: <Images size={18} />, short: 'Mood' },
   { id: 'docs', label: 'Docs', icon: <FileCheck2 size={18} /> },
   { id: 'crew', label: 'Crew', icon: <HardHat size={18} /> },
 ]
@@ -67,6 +74,15 @@ const SaveBadge = () => {
   const s = useEvent((x) => x.saveState)
   const readOnly = useEvent((x) => x.readOnly)
   const cloud = useAccount((a) => !!(a.user && a.isPro))
+  const linked = useEvent((x) => !!x.edits)
+  // On a link that can edit, say whether what they've typed has arrived.
+  if (readOnly && linked)
+    return s === 'idle' ? null : (
+      <span className={`flex items-center gap-1 text-xs ${s === 'error' ? 'text-red-600' : 'text-slate-500'}`} role="status">
+        {s === 'saving' ? <Loader2 size={14} className="animate-spin" /> : s === 'error' ? <CloudOff size={14} /> : <Check size={14} />}
+        <span className="max-sm:sr-only">{s === 'saving' ? 'Saving' : s === 'error' ? 'Not saved, trying again' : 'Saved'}</span>
+      </span>
+    )
   if (readOnly)
     return (
       <span className="hidden items-center gap-1 text-xs text-amber-700 sm:flex">
@@ -97,7 +113,7 @@ const TopBar = () => {
   const visitor = pack?.audience.kind === 'public'
 
   return (
-    <header className="no-print flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3">
+    <header className="no-print flex h-14 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 sm:gap-2 sm:px-3">
       <button onClick={() => useUI.getState().setScreen('onboarding')} className="shrink-0 rounded-lg p-0.5 hover:bg-slate-100" title={`${BRAND} home`}>
         <img src="/favicon.svg" alt={`${BRAND} home`} className="h-7 w-7" />
       </button>
@@ -131,7 +147,7 @@ const TopBar = () => {
         <IconButton onClick={undo} disabled={!canUndo} title="Undo (⌘Z)">
           <Undo2 size={18} />
         </IconButton>
-        <IconButton onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)">
+        <IconButton onClick={redo} disabled={!canRedo} title="Redo (⇧⌘Z)" className={canRedo ? '' : 'max-sm:hidden'}>
           <Redo2 size={18} />
         </IconButton>
       </div>
@@ -166,8 +182,14 @@ const TopBar = () => {
 export const useTabs = () => {
   const pack = useUI((s) => s.pack)
   const docs = useEvent((s) => s.doc?.docs.length ?? 0)
+  const tasks = useEvent((s) => s.doc?.tasks?.length ?? 0)
   if (!pack) return TABS.filter((t) => t.id !== 'pack')
   const visitor = pack.audience.kind === 'public'
+  if (pack.audience.kind === 'client') {
+    const o = pack.opts
+    const mine: Partial<Record<Tab, boolean>> = { pack: true, tasks: tasks > 0, layout: o.floor, site: o.site, guests: o.guests, run: o.run, budget: o.budget, mood: o.mood }
+    return TABS.filter((t) => mine[t.id]).map((t) => (t.id === 'pack' ? { ...t, label: 'Welcome', short: 'Welcome' } : t))
+  }
   // Visitors get what's on from their front page, not the working run sheet.
   const show: Partial<Record<Tab, boolean>> = { pack: true, layout: pack.opts.floor, site: pack.opts.site, run: pack.opts.run && !visitor, docs: docs > 0 }
   return TABS.filter((t) => show[t.id]).map((t) => (t.id === 'pack' && visitor ? { ...t, label: 'Welcome', short: 'Welcome' } : t))
@@ -232,6 +254,10 @@ const Module = () => {
       return <PackHome />
     case 'overview':
       return <Overview />
+    case 'tasks':
+      return <Checklist />
+    case 'mood':
+      return <MoodBoard />
     case 'layout':
       return <Layout />
     case 'site':
@@ -259,6 +285,8 @@ export const Shell = () => {
   const shareOpen = useUI((s) => s.shareOpen)
   const tablePlanOpen = useUI((s) => s.tablePlanOpen)
   const commentsOpen = useUI((s) => s.commentsOpen)
+
+  useInbox()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

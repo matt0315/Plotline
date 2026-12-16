@@ -7,6 +7,7 @@ import { addMinutes, fmt12, toMinutes } from '../../lib/time'
 import { uid } from '../../lib/id'
 import { dateLabel, dayRole, dayTitle, eventLength } from '../../lib/roster'
 import { Button, Cell, IconButton, PageHeader, focusSoon } from '../../components/ui'
+import { TemplatesButton } from '../../components/Templates'
 
 const PHASES: { id: Phase; label: string; tone: string }[] = [
   { id: 'setup', label: 'Set-up', tone: 'bg-sky-500' },
@@ -179,6 +180,7 @@ export default function RunSheet() {
                 ))}
               </select>
             )}
+            {!readOnly && <TemplatesButton kind="run" />}
             <Button onClick={exportPdf}>
               <FileDown size={16} /> Print / PDF
             </Button>

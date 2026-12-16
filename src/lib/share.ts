@@ -5,6 +5,7 @@ import { planFromRow, storage, type PlanRow } from '../store/persistence'
 import { api } from './api'
 import { uid } from './id'
 import { track } from './track'
+import { sharedDoc } from './packs'
 
 export const download = (blob: Blob, filename: string) => {
   const a = document.createElement('a')
@@ -16,9 +17,10 @@ export const download = (blob: Blob, filename: string) => {
 
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'event'
 
-/** Photos and signatures are too heavy for a URL — they stay with the owner. */
+/** Photos, mood boards and signatures are too heavy for a URL — they stay with the owner. */
 const lighten = (d: EventDoc): EventDoc => ({
-  ...d,
+  ...sharedDoc(d),
+  mood: d.mood && { ...d.mood, pins: [] },
   docs: d.docs.map((f) => ({ ...f, responses: [] })),
 })
 
@@ -50,8 +52,8 @@ export const revokeCloudShare = async (id: string) => {
 export const currentShareToken = async (id: string): Promise<string | null> =>
   (await api<{ token: string | null }>(`/api/events/${encodeURIComponent(id)}/share`).catch(() => ({ token: null }))).token
 
-export const loadCloudShare = async (token: string): Promise<{ doc: EventDoc; plan: VenuePlan | null; aerial: VenuePlan | null; pack: Omit<Pack, 'token'> | null; ref: string | null } | null> => {
-  const data = await api<{ doc: EventDoc; plan: PlanRow | null; aerial?: PlanRow | null; pack?: Omit<Pack, 'token'> | null; ref?: string | null }>(`/api/shared/${encodeURIComponent(token)}`).catch(() => null)
+export const loadCloudShare = async (token: string, again = false): Promise<{ doc: EventDoc; plan: VenuePlan | null; aerial: VenuePlan | null; pack: Omit<Pack, 'token'> | null; ref: string | null } | null> => {
+  const data = await api<{ doc: EventDoc; plan: PlanRow | null; aerial?: PlanRow | null; pack?: Omit<Pack, 'token'> | null; ref?: string | null }>(`/api/shared/${encodeURIComponent(token)}${again ? '?again' : ''}`).catch(() => null)
   if (!data) return null
   const base = `/api/shared/${encodeURIComponent(token)}/plan-image`
   const plan = data.plan ? await planFromRow(data.plan, base) : null
@@ -155,5 +157,5 @@ export const importJson = async (f: File): Promise<EventDoc> => {
   if (!raw || typeof raw !== 'object' || !('layout' in raw)) throw new Error('Not a plan file')
   if ('plotline' in json && json.plan) await storage().savePlan(json.plan)
   const now = new Date().toISOString()
-  return migrate({ ...raw, id: uid('e'), meta: { ...raw.meta, created: now, updated: now } })
+  return migrate({ ...raw, inbox: undefined, reminders: undefined, id: uid('e'), meta: { ...raw.meta, created: now, updated: now } })
 }

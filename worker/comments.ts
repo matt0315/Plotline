@@ -17,7 +17,7 @@ interface Row {
   created_at: string
 }
 
-const TABS = new Set(['pack', 'overview', 'layout', 'site', 'guests', 'run', 'suppliers', 'budget', 'docs', 'crew'])
+const TABS = new Set(['pack', 'overview', 'layout', 'site', 'guests', 'run', 'suppliers', 'budget', 'docs', 'crew', 'tasks', 'mood'])
 const MAX_PER_EVENT = 500
 
 const out = (r: Row, forOwner: boolean) => ({

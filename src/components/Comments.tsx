@@ -19,6 +19,8 @@ const TAB_NAME: Record<string, string> = {
   budget: 'Budget',
   docs: 'Docs',
   crew: 'Crew',
+  tasks: 'Checklist',
+  mood: 'Mood board',
 }
 
 const NAME_KEY = 'plotline:commenter'

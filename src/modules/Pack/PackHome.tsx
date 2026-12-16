@@ -1,6 +1,8 @@
-import { CalendarDays, ClipboardList, FileCheck2, LayoutGrid, MapPin, Map as MapIcon, Navigation, Phone, Clock, Utensils, Users } from 'lucide-react'
+import { CalendarDays, ClipboardList, FileCheck2, LayoutGrid, MapPin, Map as MapIcon, Navigation, Phone, Clock, Utensils, Users, ListChecks, Images } from 'lucide-react'
 import type { EventDoc, Guest } from '../../types/event'
 import { useEvent } from '../../store/event'
+import { tick } from '../Checklist/Checklist'
+import { dueDate, dueLabel, sortTasks, taskIsFor, today } from '../../lib/tasks'
 import { useUI } from '../../store/ui'
 import { loadList, mealCounts, runDays, runSheet, type RunRow } from '../../lib/derived'
 import { namesThem, packShifts, packSpots } from '../../lib/packs'
@@ -51,7 +53,10 @@ export default function PackHome() {
   const mine = (r: RunRow) =>
     r.source ? (r.source.kind === 'supplier' ? a.kind === 'supplier' && r.source.id === a.id : shifts.has(r.source.id)) : named(r)
   const visitor = a.kind === 'public'
-  const rows = visitor ? all : all.filter(mine)
+  const client = a.kind === 'client'
+  const tasks = sortTasks((d.tasks ?? []).filter(taskIsFor(d, a)), d.date)
+  const now = today()
+  const rows = visitor ? all : client ? all.filter((r) => r.phase === 'event' && !r.source) : all.filter(mine)
   const spots = packSpots(d, a)
   // With several stages or areas, say where each thing is on.
   const places = new Set(rows.map((r) => r.location).filter(Boolean)).size
@@ -79,7 +84,7 @@ export default function PackHome() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="card p-5">
-        <p className="text-xs font-semibold tracking-wide text-brand-600 uppercase">{visitor ? 'Welcome' : `Pack for ${a.label}`}</p>
+        <p className="text-xs font-semibold tracking-wide text-brand-600 uppercase">{visitor ? 'Welcome' : client ? `Welcome${d.client?.name ? `, ${d.client.name}` : ''}` : `Pack for ${a.label}`}</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">{d.name}</h1>
         <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
           {range && (
@@ -102,6 +107,16 @@ export default function PackHome() {
               <Navigation size={14} /> Directions
             </a>
           )}
+          {client && o.guests && (
+            <Button size="sm" variant="primary" onClick={() => go('guests')}>
+              <Users size={14} /> {d.guests.length ? 'Guest list' : 'Add your guests'}
+            </Button>
+          )}
+          {client && o.mood && (
+            <Button size="sm" onClick={() => go('mood')}>
+              <Images size={14} /> Mood board
+            </Button>
+          )}
           {o.floor && d.layout.items.length > 0 && (
             <Button size="sm" onClick={() => go('layout')}>
               <LayoutGrid size={14} /> Floor plan
@@ -114,12 +129,39 @@ export default function PackHome() {
           )}
           {o.run && !visitor && (
             <Button size="sm" onClick={() => go('run')}>
-              <Clock size={14} /> Full run sheet
+              <Clock size={14} /> {client ? 'Run sheet' : 'Full run sheet'}
             </Button>
           )}
         </div>
         <p className="mt-3 text-xs text-slate-400">This page is live — it always shows the latest {visitor ? 'information' : 'plan'}.</p>
       </div>
+
+      {tasks.length > 0 && (
+        <Card icon={<ListChecks size={15} />} title={client ? 'Your to-do list' : 'Your tasks'}>
+          <ul className="divide-y divide-slate-100">
+            {[...tasks.filter((t) => !t.done), ...tasks.filter((t) => t.done)].slice(0, client ? 8 : 40).map((t) => {
+              const due = dueDate(t, d.date)
+              return (
+                <li key={t.id}>
+                  <label className="flex cursor-pointer items-start gap-3 py-2 text-sm">
+                    <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600" checked={!!t.done} onChange={(e) => tick(t.id, e.target.checked)} />
+                    <span className="min-w-0 flex-1">
+                      <span className={t.done ? 'text-slate-400 line-through' : 'font-medium'}>{t.title}</span>
+                      {t.notes && <span className="block text-xs whitespace-pre-wrap text-slate-500">{t.notes}</span>}
+                    </span>
+                    {due && !t.done && <span className={`shrink-0 text-xs leading-5 ${due < now ? 'font-medium text-red-600' : 'text-slate-500'}`}>{due < now ? `Was due ${dueLabel(due)}` : `Due ${dueLabel(due)}`}</span>}
+                  </label>
+                </li>
+              )
+            })}
+          </ul>
+          {client && tasks.length > 8 && (
+            <Button size="sm" className="mt-2" onClick={() => go('tasks')}>
+              See all {tasks.length}
+            </Button>
+          )}
+        </Card>
+      )}
 
       {spots.length > 0 && (
         <Card icon={<MapPin size={15} />} title="Where you set up">
@@ -152,8 +194,8 @@ export default function PackHome() {
         </Card>
       )}
 
-      {(!visitor || o.run) && (
-      <Card icon={<Clock size={15} />} title={visitor ? 'What’s on' : rows.length ? 'Your times' : 'Times'}>
+      {((!visitor && !client) || o.run) && (
+      <Card icon={<Clock size={15} />} title={visitor ? 'What’s on' : client ? 'How the day runs' : rows.length ? 'Your times' : 'Times'}>
         {rows.length ? (
           <div className="space-y-3">
             {myDays.map((day) => (
@@ -177,7 +219,7 @@ export default function PackHome() {
             ))}
           </div>
         ) : (
-          <p className="text-sm text-slate-500">{visitor ? 'The programme will appear here soon.' : `No times set for you yet. ${o.run ? 'The full run sheet has the whole plan.' : 'Check back — this page updates as the plan changes.'}`}</p>
+          <p className="text-sm text-slate-500">{visitor || client ? 'The programme will appear here soon.' : `No times set for you yet. ${o.run ? 'The full run sheet has the whole plan.' : 'Check back — this page updates as the plan changes.'}`}</p>
         )}
       </Card>
       )}

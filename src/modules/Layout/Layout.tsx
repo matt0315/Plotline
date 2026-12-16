@@ -17,10 +17,12 @@ import {
   Grid2x2Plus,
   Box,
   Loader2,
+  Utensils,
 } from "lucide-react";
 import { useEvent } from "../../store/event";
 import { clearanceIssues } from "../../lib/geometry";
-import { seatingStats } from "../../lib/derived";
+import { NO_MEAL, mealColors, mealCounts, seatingStats } from "../../lib/derived";
+import { track } from "../../lib/track";
 import { Canvas, fitView, zoomBy } from "./Canvas";
 import { Library } from "./Library";
 import { Inspector } from "./Inspector";
@@ -50,19 +52,74 @@ const HINTS: Partial<Record<Tool, string>> = {
   fill: "Drag out an area, or click inside a marquee or room, to fill it",
 };
 
+/** What each chair colour means, with how many of each to plate up. */
+const MealKey = () => {
+  const guests = useEvent((s) => s.doc!.guests);
+  const none = mealCounts(guests).none;
+  const dietary = guests.some((g) => g.rsvp !== "no" && g.dietary.trim());
+  const needs = guests.some((g) => g.rsvp !== "no" && g.needs?.trim());
+  return (
+    <ul className="pointer-events-none absolute top-16 left-3 max-h-[45%] space-y-1 overflow-hidden rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs shadow-sm backdrop-blur">
+      {[...mealColors(guests).values()].map((m) => (
+        <li key={m.name} className="flex items-center gap-2">
+          <span
+            className="h-3 w-3 shrink-0 rounded-sm"
+            style={{ background: m.color }}
+          />
+          <span className="max-w-40 truncate">{m.name}</span>
+          <span className="ml-auto pl-2 font-medium tabular-nums">{m.n}</span>
+        </li>
+      ))}
+      {none > 0 && (
+        <li className="flex items-center gap-2 text-slate-500">
+          <span
+            className="h-3 w-3 shrink-0 rounded-sm"
+            style={{ background: NO_MEAL }}
+          />
+          Not chosen
+          <span className="ml-auto pl-2 tabular-nums">{none}</span>
+        </li>
+      )}
+      {dietary && (
+        <li className="flex items-center gap-2 text-slate-500">
+          <span className="mx-0.5 h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+          Allergy or dietary need
+        </li>
+      )}
+      {needs && (
+        <li className="flex items-center gap-2 text-slate-500">
+          <span className="mx-0.5 h-2 w-2 shrink-0 rounded-full bg-teal-600" />
+          Access or seating need
+        </li>
+      )}
+    </ul>
+  );
+};
+
 export default function Layout() {
-  const { tool, snap, view, panel, set, armed, fill, mode } = useLayoutView();
+  const {
+    tool,
+    snap,
+    view,
+    panel,
+    set,
+    armed,
+    fill,
+    mode,
+    mealColors: byMeal,
+  } = useLayoutView();
   const d = useEvent((s) => s.doc)!;
   const readOnly = useEvent((s) => s.readOnly);
   const [importing, setImporting] = useState(false);
   const [lib, setLib] = useState(() => window.innerWidth >= 1024);
   const issues = clearanceIssues(d.layout.items).length;
   const st = seatingStats(d);
+  const hasMeals = d.guests.some((g) => g.meal?.trim() && g.rsvp !== "no");
   const armedGuest = armed ? d.guests.find((g) => g.id === armed) : null;
 
   const exportPdf = async () => {
     const { exportPack } = await import("../../lib/pdf");
-    await exportPack(d, ["layout"]);
+    await exportPack(d, ["layout"], { meals: byMeal });
   };
 
   const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
@@ -82,8 +139,8 @@ export default function Layout() {
         </aside>
       )}
 
-      {/* Canvas */}
-      <div className="relative min-w-0 flex-1">
+      {/* Canvas. A container, so its toolbars split up when side panels squeeze it, not just on small screens. */}
+      <div className="@container relative min-w-0 flex-1">
         {mode === "3d" ? (
           <Suspense
             fallback={
@@ -157,7 +214,7 @@ export default function Layout() {
               </IconButton>
             </div>
 
-            <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm backdrop-blur sm:top-3 sm:bottom-auto">
+            <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm backdrop-blur @3xl:top-3 @3xl:bottom-auto">
               {issues > 0 && (
                 <button
                   onClick={() => set({ panel: "inspector", selected: [] })}
@@ -188,6 +245,19 @@ export default function Layout() {
                 <Box size={16} />
                 <span className="ml-0.5 text-[11px] font-semibold">3D</span>
               </IconButton>
+              {hasMeals && (
+                <IconButton
+                  title="Colour chairs by meal"
+                  aria-pressed={byMeal}
+                  active={byMeal}
+                  onClick={() => {
+                    if (!byMeal) track("meal_colors");
+                    set({ mealColors: !byMeal, showSeats: true });
+                  }}
+                >
+                  <Utensils size={16} />
+                </IconButton>
+              )}
               <IconButton title="Floor plan PDF" onClick={exportPdf}>
                 <FileDown size={16} />
               </IconButton>
@@ -216,10 +286,12 @@ export default function Layout() {
               </IconButton>
             </div>
 
+            {byMeal && hasMeals && <MealKey />}
+
             <FillPanel />
 
             {((HINTS[tool] && !(tool === "fill" && fill)) || armedGuest) && (
-              <div className="absolute bottom-16 left-1/2 flex max-w-[92%] -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 py-1.5 pr-1.5 pl-4 text-xs text-white shadow-lg sm:bottom-4">
+              <div className="absolute bottom-16 left-1/2 flex max-w-[92%] -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 py-1.5 pr-1.5 pl-4 text-xs text-white shadow-lg @3xl:bottom-4">
                 {armedGuest
                   ? `Tap a table to seat ${armedGuest.name}`
                   : HINTS[tool]}

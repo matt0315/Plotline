@@ -27,6 +27,16 @@ const EVENTS = new Set([
   'made_with_click',
   'referral_open',
   'referral_copy',
+  'rsvp_page',
+  'rsvp_view',
+  'rsvp_reply',
+  'client_view',
+  'checklist',
+  'reminders_on',
+  'template_saved',
+  'template_used',
+  'mood_photo',
+  'meal_colors',
 ])
 
 const ok = () => new Response(null, { status: 204 })

@@ -3,7 +3,7 @@ import type { Guest, LayoutItem, Space, VenuePlan, BasePlanPlacement } from '../
 import { CHAIR, bbox, bodyOutline, footprint, seatAngle, seatsLocal, tentPoles, POLE_R } from '../../lib/geometry'
 import { tentName } from '../../data/tents'
 import { KIND_LABEL } from '../../data/furniture'
-import { initials, seatKey } from '../../lib/derived'
+import { NO_MEAL, initials, seatKey, type MealColor } from '../../lib/derived'
 import { deckDims } from '../../lib/staging'
 import { ASSET_ICONS } from '../../data/assetIcons'
 
@@ -24,7 +24,9 @@ export const Glyph = ({ name, size, color = '#334155' }: { name?: string; size: 
 const STROKE = '#475569'
 const SW = 0.025
 
-const Chair = ({ x, y, angle, guest, highlight, blocked }: { x: number; y: number; angle: number; guest?: Guest; highlight?: boolean; blocked?: boolean }) => (
+const Chair = ({ x, y, angle, guest, highlight, blocked, meals }: { x: number; y: number; angle: number; guest?: Guest; highlight?: boolean; blocked?: boolean; meals?: Map<string, MealColor> }) => {
+  const meal = guest && meals ? (meals.get(guest.meal?.trim().toLowerCase() ?? '')?.color ?? NO_MEAL) : undefined
+  return (
   <g transform={`translate(${x} ${y}) rotate(${angle})`}>
     <rect
       x={-CHAIR / 2}
@@ -32,19 +34,22 @@ const Chair = ({ x, y, angle, guest, highlight, blocked }: { x: number; y: numbe
       width={CHAIR}
       height={CHAIR}
       rx={0.09}
-      fill={guest ? (guest.rsvp === 'yes' ? '#4f46e5' : '#818cf8') : highlight ? '#c7d2fe' : blocked ? '#fde68a' : '#f1f5f9'}
-      stroke={blocked ? '#d97706' : guest ? '#3730a3' : '#94a3b8'}
+      fill={meal ? meal : guest ? (guest.rsvp === 'yes' ? '#4f46e5' : '#818cf8') : highlight ? '#c7d2fe' : blocked ? '#fde68a' : '#f1f5f9'}
+      stroke={blocked ? '#d97706' : meal ? '#334155' : guest ? '#3730a3' : '#94a3b8'}
       strokeWidth={blocked ? 0.04 : 0.018}
     />
     {/* Wheelchair space, high chair and so on: worth seeing on the plan itself. */}
     {guest?.needs?.trim() && <circle cx={CHAIR / 2 - 0.03} cy={-CHAIR / 2 + 0.03} r={0.085} fill="#0d9488" stroke="#fff" strokeWidth={0.02} />}
+    {/* With meal colours on, whoever is serving needs to spot allergies and diets too. */}
+    {meal && guest?.dietary.trim() && <circle cx={-CHAIR / 2 + 0.03} cy={-CHAIR / 2 + 0.03} r={0.085} fill="#f59e0b" stroke="#fff" strokeWidth={0.02} />}
     {guest && (
-      <text transform={`rotate(${-angle})`} textAnchor="middle" dominantBaseline="central" fontSize={0.17} fontWeight={600} fill="#fff" style={{ pointerEvents: 'none' }}>
+      <text transform={`rotate(${-angle})`} textAnchor="middle" dominantBaseline="central" fontSize={0.17} fontWeight={600} fill={meal === NO_MEAL ? '#334155' : '#fff'} style={{ pointerEvents: 'none' }}>
         {initials(guest.name)}
       </text>
     )}
   </g>
-)
+  )
+}
 
 const labelFor = (i: LayoutItem) => {
   if (i.label) return i.label
@@ -154,6 +159,7 @@ export const ItemShape = memo(function ItemShape({
   showSeats = true,
   highlightSeat,
   blocked,
+  meals,
 }: {
   item: LayoutItem
   seats?: Map<string, Guest>
@@ -161,6 +167,8 @@ export const ItemShape = memo(function ItemShape({
   highlightSeat?: number
   /** Seat indices with a blocked view of the stage or screen. */
   blocked?: Set<number>
+  /** Colour chairs by what their guest is eating. */
+  meals?: Map<string, MealColor>
 }) {
   const { w, h, kind } = item
   if (kind === 'tent' && item.tent)
@@ -282,7 +290,7 @@ export const ItemShape = memo(function ItemShape({
     <g transform={`translate(${item.x} ${item.y}) rotate(${item.rotation})`}>
       {body}
       {local.map((p, i) => (
-        <Chair key={i} x={p.x} y={p.y} angle={seatAngle(item, p)} guest={guestAt(i)} highlight={highlightSeat === i} blocked={blocked?.has(i)} />
+        <Chair key={i} x={p.x} y={p.y} angle={seatAngle(item, p)} guest={guestAt(i)} highlight={highlightSeat === i} blocked={blocked?.has(i)} meals={meals} />
       ))}
       {label && kind !== 'exit' && (
         <Upright rotation={item.rotation}>
@@ -369,6 +377,7 @@ export const StaticPlan = ({
   spaces,
   guests,
   base,
+  meals,
   pad = 1,
   className,
   width,
@@ -378,6 +387,7 @@ export const StaticPlan = ({
   spaces: Space[]
   guests: Guest[]
   base?: { plan: VenuePlan; placement: BasePlanPlacement }
+  meals?: Map<string, MealColor>
   pad?: number
   className?: string
   width?: number
@@ -402,7 +412,7 @@ export const StaticPlan = ({
       ))}
       {base && <BasePlanImage {...base} />}
       {sorted.map((i) => (
-        <ItemShape key={i.id} item={i} seats={seats} />
+        <ItemShape key={i.id} item={i} seats={seats} meals={meals} />
       ))}
     </svg>
   )

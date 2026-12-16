@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Tab } from '../lib/derived'
 import type { Pack } from '../types/event'
 
-type Screen = 'boot' | 'home' | 'onboarding' | 'workspace'
+type Screen = 'rsvp' | 'boot' | 'home' | 'onboarding' | 'workspace'
 
 const TAB_KEY = 'plotline:tab'
 const savedTab = (): Tab => {

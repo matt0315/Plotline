@@ -36,5 +36,5 @@ export const storedRef = (): string | null => {
 }
 
 /** Where the "Made with Plotline" links go. Carries the sharer's code when there is one. */
-export const madeWithUrl = (source: 'pdf' | 'share' | 'pack' | '3d', ref?: string | null) =>
+export const madeWithUrl = (source: 'pdf' | 'share' | 'pack' | '3d' | 'rsvp', ref?: string | null) =>
   `https://www.plotlineapp.online/?utm_source=${source}&utm_medium=made-with${ref ? `&ref=${ref}` : ''}`

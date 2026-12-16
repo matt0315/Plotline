@@ -35,7 +35,7 @@ const GUIDES = [
 
 const FREE_FAQ = {
   q: 'Is it free?',
-  a: `Yes. The free plan includes every planning feature for one event, saved in your browser, with no signup. Exports carry a small watermark. Pro (${PRICE}) adds unlimited events, clean exports, sync across devices and live share links for clients and crew.`,
+  a: `Yes. The free plan includes every planning feature for one event, saved in your browser, with no signup. Exports carry a small watermark. Pro (${PRICE}) adds unlimited events, clean exports, sync across devices, an RSVP page for guests, a page your client can edit, email reminders and live share links for suppliers and crew.`,
 }
 
 /* ---------- Pages ---------- */
@@ -81,23 +81,23 @@ const PAGES = [
     lede: 'Paste your guest list, drop guests onto chairs on a to-scale floor plan, and print a table plan your venue, caterer and stationer can all use.',
     hero: ['guests.jpg', 'A wedding guest list in Plotline with RSVPs, dietary needs and table numbers'],
     features: [
-      ['Paste your guest list', 'Copy names from a spreadsheet, Google Sheets or your RSVP site, or import a CSV. Sides, groups, RSVPs, meal choices, allergies and wheelchair or high chair needs come with them, and you check each column first.'],
+      ['Paste your guest list', 'Copy names from a spreadsheet, Google Sheets or your RSVP site, or import an Excel or CSV file. Sides, groups, RSVPs, meal choices, allergies and wheelchair or high chair needs come with them, and you check each column first.'],
       ['Seat guests in seconds', 'Drag a guest onto a chair, or press Auto-seat to fill tables and keep couples, families and groups together.'],
       ['Round tables or long tables', 'Use rounds, a head table, or long tables made from trestles joined end to end. Seats update as you change the layout.'],
       ['Meals and allergies per table', 'Every guest’s meal, allergies and access needs travel with them, so the caterer’s list shows exactly what’s needed at each table, with totals.'],
       ['A table plan worth printing', 'Download an alphabetical list, a by-table plan, place cards or a caterer’s list, in a choice of eight fonts and paper sizes.'],
-      ['RSVPs in one place', 'Track who’s attending, pending or declined, and see unseated guests at a glance.'],
+      ['RSVPs that fill themselves in', 'Give guests one link to reply on (Pro). Their answers, meals, allergies and access needs go straight into your list.'],
     ],
     split: ['floor-plan.jpg', 'Guests seated at round tables on a wedding floor plan', 'Seat people where they’ll actually sit', 'Because the seating chart is the floor plan, you can see who’s near the speakers, who’s by the dance floor and who has a clear view of the speeches.'],
     steps: [
       ['Start your wedding', 'Choose Wedding and your guest count. You get a floor plan, run sheet and budget to edit.'],
-      ['Add your guests', 'Paste the list or import a CSV.'],
+      ['Add your guests', 'Paste the list, or import an Excel or CSV file.'],
       ['Seat everyone', 'Auto-seat, then drag to fine-tune.'],
       ['Print the table plan', 'Pick a layout and font, then download the PDF.'],
     ],
     faq: [
       FREE_FAQ,
-      { q: 'Can I import my guest list from Excel or Google Sheets?', a: 'Yes. Copy the rows and paste them, or upload a CSV. Plotline recognises columns like name, side, group, RSVP, meal choice, dietary needs, allergies and accommodations, and shows you the match before adding anyone.' },
+      { q: 'Can I import my guest list from Excel or Google Sheets?', a: 'Yes. Upload the Excel file or a CSV, or copy the rows and paste them. Plotline recognises columns like name, side, group, RSVP, meal choice, dietary needs, allergies and accommodations, and shows you the match before adding anyone.' },
       { q: 'Can I print place cards and an escort card list?', a: 'Yes. The table plan download includes place cards, an alphabetical list (for a welcome sign or escort board), a list by table, and a caterer’s list with meals, allergies and access needs.' },
       { q: 'Is my guest list uploaded anywhere?', a: 'On the free plan your event stays in your browser on your device. If you sign in on Pro, it syncs to your account so you can use it on other devices.' },
       { q: 'Can I use unusual tables or chair layouts?', a: 'Yes. There are round, square, oval, banquet, half-moon, serpentine and sweetheart tables, at any size and angle. Put chairs along one side only, or drag them one at a time.' },
@@ -218,18 +218,19 @@ const PAGES = [
         ['Walkway, exit and capacity checks', 'Yes, live as you work', 'Density guide'],
         ['Guests, seating and table plans', 'Linked to the floor plan', 'Separate product'],
         ['Run sheet, suppliers, budget, crew', 'Included and linked', 'Separate products'],
-        ['Library size', '176 items, plus your own kit', 'About 700 assets'],
+        ['Library size', '179 items, plus your own kit', 'About 700 assets'],
         ['Site maps on satellite imagery', 'Included, with fencing counts and capacity by area', 'Separate product, US$32/month'],
         ['Kit list export', 'PDF and spreadsheet (CSV)', 'Yes, on the paid plan'],
         ['Comments from clients and suppliers', 'Yes, on share links and packs', 'Yes, threaded'],
         ['A link for each supplier and team', 'Yes, with only their part of the plan, and who has opened it', 'View-only access for vendors'],
         ['Public visitor map', 'Yes, with what’s on, a QR code and website embed', 'Shareable and embeddable maps'],
-        ['Several people editing at once', 'Not yet', 'Yes'],
+        ['Several people editing at once', 'Your client can edit the guest list, mood board and their tasks while you work. The floor plan is one person at a time', 'Yes'],
       ],
     },
     features: [
       ['One plan, everything linked', 'Seat a guest and the caterer’s list updates. Add a supplier and their arrival lands on the run sheet. Change the layout and the hire list follows.'],
       ['Checks as you go', 'Walkways, exits, capacity, marquee poles and sightlines are checked live, not after the fact.'],
+      ['Your client and guests fill in their part', 'Guests reply on your RSVP page, and your client adds names and ticks off tasks from their own page (Pro). It all lands in the same plan.'],
       ['No signup to start', 'Open it and plan. Your event saves in your browser until you choose to sign in.'],
     ],
     steps: [

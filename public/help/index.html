@@ -103,16 +103,21 @@
       <a href="#3d">3D, walk-through &amp; view from a seat</a>
       <a href="#drawings">Venue drawings</a>
       <div class="group">The rest of your event</div>
+      <a href="#checklist">Checklist &amp; reminders</a>
       <a href="#site">Site map</a>
       <a href="#guests">Guests &amp; seating</a>
+      <a href="#rsvp">RSVP page &amp; other events</a>
       <a href="#tableplan">Table plans &amp; place cards</a>
       <a href="#run">Run sheet</a>
       <a href="#suppliers">Suppliers</a>
       <a href="#budget">Budget &amp; currency</a>
+      <a href="#mood">Mood board</a>
       <a href="#docs">Docs &amp; forms</a>
       <a href="#crew">Crew roster</a>
       <div class="group">Sharing &amp; your account</div>
       <a href="#export">Exporting &amp; sharing</a>
+      <a href="#client">Your client’s page</a>
+      <a href="#templates">Your own templates</a>
       <a href="#plans">Free &amp; Pro</a>
       <a href="#shortcuts">Keyboard shortcuts</a>
       <a href="#faq">Questions</a>
@@ -145,19 +150,20 @@
       <p>You get a complete first draft:</p>
       <ul>
         <li>a floor plan with tables spaced for service and access;</li>
+        <li>a checklist, with due dates counted back from the day;</li>
         <li>a timed run sheet;</li>
         <li>a budget with typical costs for your size;</li>
-        <li>a supplier checklist linked to the budget;</li>
+        <li>a supplier list linked to the budget;</li>
         <li>safety forms and a suggested crew roster.</li>
       </ul>
       <p>Edit any of it from there. If you’d rather begin with nothing, choose <span class="ui">or start blank</span> instead.</p>
-      <div class="tip"><b>Tip:</b> the <span class="ui">Overview</span> tab has a <span class="ui">What’s next</span> list. It always shows the most useful thing to do next, such as unseated guests, spacing problems, suppliers still to book or crew shifts to fill.</div>
+      <div class="tip"><b>Tip:</b> the <span class="ui">Overview</span> tab has a <span class="ui">What’s next</span> list. It always shows the most useful thing to do next, such as overdue tasks, unseated guests, spacing problems, suppliers still to book or crew shifts to fill.</div>
     </section>
 
     <section id="workspace" data-s>
       <h2>Finding your way around</h2>
       <ul>
-        <li><b>Tabs.</b> They run down the left on a computer and along the bottom on a phone: Overview, Floor plan, Site map, Guests, Run sheet, Suppliers, Budget, Docs and Crew.</li>
+        <li><b>Tabs.</b> They run down the left on a computer and along the bottom on a phone: Overview, Checklist, Floor plan, Site map, Guests, Run sheet, Suppliers, Budget, Mood board, Docs and Crew.</li>
         <li><b>Top bar.</b> It shows your budget position, how many seats you have, whether your work is saved, <span class="ui">Undo</span>/<span class="ui">Redo</span>, <span class="ui">Search</span>, <span class="ui">Feedback</span>, <span class="ui">Share</span> and <span class="ui">Export pack</span>.</li>
         <li><b>Search (<kbd>⌘</kbd> <kbd>K</kbd>, or <kbd>Ctrl</kbd> <kbd>K</kbd> on Windows).</b> Jump to any tab, add a guest, table or supplier, find a person, or open the table plan designer. Just start typing.</li>
         <li><b>Undo anything</b> with <kbd>⌘</kbd> <kbd>Z</kbd>, and redo with <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>Z</kbd>. Dragging something counts as one step.</li>
@@ -400,12 +406,31 @@
       </ul>
     </section>
 
+    <section id="checklist" data-s>
+      <h2>Checklist &amp; reminders</h2>
+      <p>New events start with a checklist for that kind of event. For an older one, open <span class="ui">Checklist</span> and press <span class="ui">Use our list</span>, or start your own.</p>
+      <ul>
+        <li><b>Due dates count back from the event.</b> “12 weeks before” moves by itself if the event date does. Open a task with the arrow on its right to change the timing, or to give it a fixed date.</li>
+        <li><b>Short on time?</b> Tasks that would already be late are spread over the first part of the time you have left.</li>
+        <li><b>Who does it:</b> you, your client, a supplier or someone on your crew. The buttons at the top show one person’s tasks.</li>
+        <li><b>Only I can see this</b> keeps a task off every shared link and out of the PDF pack.</li>
+      </ul>
+      <h3>Email reminders (Pro)</h3>
+      <ul>
+        <li>Press <span class="ui">Email reminders</span> and choose who gets them: you, your client, suppliers, crew.</li>
+        <li>They go out at about 8 am your time: a week before something’s due, the day before, and once if it’s three days late. Each person gets one email, with only their own tasks.</li>
+        <li>You also hear about anything others are three days late with.</li>
+        <li>Replies come to you, so your suppliers and client see your email address. Anyone can stop the emails from the link at the bottom.</li>
+        <li>People can tick tasks off from their own link. Make a pack for each supplier, and a page for your client, under <span class="ui">Share</span>.</li>
+      </ul>
+    </section>
+
     <section id="guests" data-s>
       <h2>Guests &amp; seating</h2>
       <h3>Add your guests</h3>
       <ul>
         <li><b>Paste a list:</b> one person per line, optionally with their group after a comma. Or copy whole columns from a spreadsheet, headings included.</li>
-        <li><b>Import</b> a CSV from Excel, Numbers, Google Sheets or your RSVP site. Plotline works out which column is which and shows you before adding anyone. Change any it got wrong. Columns it doesn’t recognise are kept in each guest’s notes.</li>
+        <li><b>Import</b> an Excel workbook (.xlsx) or a CSV from Numbers, Google Sheets or anywhere else. If a workbook has several sheets, we read the one that looks like your guest list. Plotline works out which column is which and shows you before adding anyone. Change any it got wrong. Columns it doesn’t recognise are kept in each guest’s notes.</li>
         <li>Or press <span class="ui">Add guest</span>.</li>
       </ul>
       <p>Track each guest’s side (bride, groom or both), group, RSVP, meal choice, dietary needs and allergies, access and seating needs (wheelchair space, high chair and so on), email, phone and notes. The note button on each row opens phone and notes.</p>
@@ -416,7 +441,28 @@
         <li>On the floor plan, open the <span class="ui">Seating</span> panel (the people button) and drag guests onto chairs. Dropping a guest onto an occupied chair swaps the two.</li>
         <li><b>On a phone:</b> tap a guest, then tap the table.</li>
         <li>Seated chairs show the guest’s initials. Select a table to see who’s sitting where.</li>
+        <li><b>Meal colours:</b> once guests have meals, the knife and fork button on the floor plan colours each chair by what’s being served there, with a key and totals. An amber dot marks an allergy or dietary need, and a teal dot an access need. The floor plan PDF button uses the same colours.</li>
       </ul>
+    </section>
+
+    <section id="rsvp" data-s>
+      <h2>RSVP page &amp; other events</h2>
+      <h3>Let guests reply for themselves (Pro)</h3>
+      <ol>
+        <li>On <span class="ui">Guests</span>, press <span class="ui">RSVP page</span>.</li>
+        <li>Write a message, set a reply-by date, and list the meals to choose from. Choose whether to ask about allergies and access needs.</li>
+        <li>Press <span class="ui">Create RSVP page</span>. Send everyone the same link, or put the QR code on your invitations.</li>
+      </ol>
+      <p>Guests type their full name, then answer for themselves and their plus-one. Replies appear in your guest list within about a minute while you have the event open, or next time you open it.</p>
+      <ul>
+        <li>Guests need a first and last name on your list to be found. The page never shows your list, or what anyone has told you.</li>
+        <li>A plus-one saved as “Guest of Sam” is asked for their real name.</li>
+        <li>What guests tell you is added to any needs you’d already noted. If they reply again, their new answer replaces their old one.</li>
+        <li>The note button on a row turns amber when a guest left a message.</li>
+        <li>For an open invitation, tick <span class="ui">Let people who aren’t on my list reply too</span>.</li>
+      </ul>
+      <h3>Rehearsal dinners, brunches and other events</h3>
+      <p>Press <span class="ui">Other events</span> to add smaller gatherings with their own guest lists. Choose who’s invited one by one, or search for a group and invite them all. Each gets its own tab on Guests and its own replies, and your RSVP page asks people only about the ones they’re invited to.</p>
     </section>
 
     <section id="tableplan" data-s>
@@ -476,6 +522,15 @@
       </ul>
     </section>
 
+    <section id="mood" data-s>
+      <h2>Mood board</h2>
+      <ul>
+        <li>Add up to 24 photos. Choose them, drop them on the page or paste a screenshot. They’re shrunk to fit and saved with the event.</li>
+        <li>Press the palette button on a photo to pull out its main colours, or add your own.</li>
+        <li>Your client can add photos from their page, if you let them.</li>
+      </ul>
+    </section>
+
     <section id="docs" data-s>
       <h2>Docs &amp; forms</h2>
       <ul>
@@ -500,16 +555,17 @@
     <section id="export" data-s>
       <h2>Exporting &amp; sharing</h2>
       <ul>
-        <li><b>Export pack:</b> one PDF with your choice of cover, floor plan (sharp at any zoom), site map, seating chart, place cards, guest list, run sheet, suppliers, crew roster, budget and load list.</li>
+        <li><b>Export pack:</b> one PDF with your choice of cover, floor plan (sharp at any zoom), site map, seating chart, place cards, guest list, run sheet, checklist, suppliers, crew roster, budget and load list.</li>
         <li><b>Load list as a spreadsheet:</b> in Export pack. A CSV file of every item and quantity from the floor plan and site map, with your stock and prices if you've set up your kit. It opens in Excel, Numbers and Google Sheets.</li>
         <li><b>Backup file:</b> in Export pack. It saves your whole event to a file you can keep.</li>
         <li><b>Share</b> (Pro): a live link for clients and crew. Visitors see the plan read-only and can save their own copy to edit.</li>
-        <li><b>Packs</b> (Pro): in <span class="ui">Share</span> → <span class="ui">Packs &amp; visitor page</span>, make a separate live link for each supplier, crew team or person. Or press <span class="ui">Send pack</span> on a supplier.</li>
+        <li><b>Packs</b> (Pro): in <span class="ui">Share</span> → <span class="ui">Packs &amp; visitors</span>, make a separate live link for each supplier, crew team or person. Or press <span class="ui">Send pack</span> on a supplier.</li>
+        <li><b>Client’s page</b> (Pro): a page your client can edit. See <a href="#client">Your client’s page</a>.</li>
         <li><b>Visitor page</b> (Pro): a public page with the map and what's on. See below.</li>
         <li><b>Also:</b> the floor plan PDF button on the floor plan, table plans (see above), and PNG pictures from 3D.</li>
       </ul>
           <h3>Packs: a link for each supplier and team</h3>
-      <p>A pack opens on <span class="ui">Your pack</span>: their arrival and leaving times and shifts on every day, with directions, and the forms attached to them in Docs. You choose the extras for each one:</p>
+      <p>A pack opens on <span class="ui">Your pack</span>: their arrival and leaving times and shifts on every day, with directions, their checklist tasks, which they can tick off, and the forms attached to them in Docs. You choose the extras for each one:</p>
       <ul>
         <li>floor plan and site map;</li>
         <li>the full run sheet, not just their times;</li>
@@ -528,11 +584,37 @@
       </ul>
       <h3>A visitor page for the public</h3>
       <ul>
-        <li>In <span class="ui">Share</span> → <span class="ui">Packs &amp; visitor page</span>, press <span class="ui">Create link</span> next to <span class="ui">Visitor page</span>.</li>
+        <li>In <span class="ui">Share</span> → <span class="ui">Packs &amp; visitors</span>, press <span class="ui">Create link</span> next to <span class="ui">Visitor page</span>.</li>
         <li>Visitors see the event name, date, venue and directions, <span class="ui">What's on</span> (your run sheet items during the event, with where each one is), and the site map.</li>
         <li>They never see guests, suppliers, crew, money, forms, set-up or pack-down times, cable runs, or your notes.</li>
         <li>Use the QR button for signs and tickets, or the embed button to put the map on your own website.</li>
       </ul>
+    </section>
+
+    <section id="client" data-s>
+      <h2>Your client’s page</h2>
+      <p>On Pro, give the couple or company you’re planning for a page they can work in, with no account. Open <span class="ui">Share</span> → <span class="ui">Client</span>, choose what’s on it and press <span class="ui">Create their link</span>.</p>
+      <ul>
+        <li><b>They can change:</b> their own checklist tasks, and, if you allow it, the guest list and mood board. They can add guests, paste or import a list, and fill in meals and allergies.</li>
+        <li><b>They can see:</b> whichever you tick of the whole checklist, floor plan, site map, run sheet and budget.</li>
+        <li><b>They never see:</b> your notes on guests, tasks marked private, supplier quotes and contacts, crew or other people’s comments.</li>
+        <li>They can remove guests they added, but not ones you did. They can’t move anyone’s seat.</li>
+        <li>You can both work at once. Their changes join your plan within about a minute, and undoing your own work never undoes theirs.</li>
+        <li><span class="ui">Latest from your links</span> lists what they’ve done lately.</li>
+      </ul>
+      <div class="tip"><b>Keep it private:</b> anyone with this link can edit what you’ve allowed, so send it only to your client. <span class="ui">Turn off this link</span> stops it working.</div>
+    </section>
+
+    <section id="templates" data-s>
+      <h2>Your own templates</h2>
+      <p>Save a checklist, run sheet, budget or floor plan you’re happy with and use it in your next event. Press <span class="ui">Templates</span> on that tab. For floor plans, it’s in the Properties panel under <span class="ui">Room setups</span>.</p>
+      <ul>
+        <li><b>Checklists</b> keep the time before the event and who does what. A caterer’s tasks go to your next event’s caterer.</li>
+        <li><b>Run sheets</b> keep times relative to the start, so they fit an earlier or later event.</li>
+        <li><b>Budgets</b> keep categories, names and estimates, converted if the next event uses another currency.</li>
+        <li><b>Floor plans</b> are added as a new room setup, so the plan you have isn’t lost.</li>
+      </ul>
+      <p>You can add a template to what’s there or replace it. On Pro, your templates follow you between devices.</p>
     </section>
 
     <section id="plans" data-s>
@@ -545,6 +627,7 @@
         <tr><td>Sync &amp; backup</td><td>—</td><td>Across all your devices</td></tr>
         <tr><td>Live share links &amp; crew form links</td><td>—</td><td>✓</td></tr>
         <tr><td>Packs, comments, link opens &amp; the visitor page</td><td>—</td><td>✓</td></tr>
+        <tr><td>RSVP page, client’s page &amp; email reminders</td><td>—</td><td>✓</td></tr>
         <tr><td>DWG import &amp; venue library publishing</td><td>—</td><td>✓</td></tr>
       </table>
       <ul>
@@ -593,7 +676,7 @@
       <h3>Can I use it on my phone?</h3>
       <p>Yes, every part works on a phone. The library and panels open as sheets from the bottom. Pinch to zoom, and tap a guest then a table to seat them.</p>
       <h3>Can my client or crew see the plan?</h3>
-      <p>On Pro, press <span class="ui">Share</span> to get a live link. They see the latest version without needing an account. Crew can fill in your forms from a link or QR code.</p>
+      <p>On Pro, press <span class="ui">Share</span> to get a live link. They see the latest version without needing an account. To let your client make changes, give them <a href="#client">their own page</a>. Crew can fill in your forms from a link or QR code.</p>
       <h3>Something’s missing or not working</h3>
       <p>Press <span class="ui">Feedback</span> in the top bar to tell us. We read everything. For a missing library item, use <span class="ui">Request item</span> so you can send photos and its size.</p>
       <h3>How do I contact you?</h3>

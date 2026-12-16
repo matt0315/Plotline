@@ -58,7 +58,8 @@ export const deleteEvent = async (id: string) => {
 export const duplicateEvent = async (source: EventDoc, name?: string) => {
   if (!(await canCreateEvent())) return
   const now = new Date().toISOString()
-  await createAndOpen({ ...source, id: uid('e'), name: name ?? `${source.name} (copy)`, meta: { ...source.meta, created: now, updated: now } })
+  // Links, and the replies that came through them, stay with the original. So do reminders, or everyone would get two.
+  await createAndOpen({ ...source, inbox: undefined, reminders: undefined, id: uid('e'), name: name ?? `${source.name} (copy)`, meta: { ...source.meta, created: now, updated: now } })
 }
 
 /** Switch the event's planning currency, optionally converting every amount at an approximate rate. */

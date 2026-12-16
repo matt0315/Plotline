@@ -10,15 +10,16 @@ interface PackRow {
   opts: string
 }
 
-const KINDS = new Set(['supplier', 'team', 'crew', 'public'])
-const OPTS: (keyof PackOptions)[] = ['floor', 'site', 'run', 'load', 'dietary', 'contacts']
+const KINDS = new Set(['supplier', 'team', 'crew', 'public', 'client'])
+const OPTS: (keyof PackOptions)[] = ['floor', 'site', 'run', 'load', 'dietary', 'contacts', 'guests', 'tasks', 'mood', 'budget']
 
 const toPack = (r: PackRow): Pack => ({ token: r.token, audience: JSON.parse(r.audience), opts: JSON.parse(r.opts) })
 
 /** A pack token, if this is one. */
 export const packByToken = async (env: AppEnv, token: string) => {
   const row = await env.DB.prepare('SELECT * FROM packs WHERE token = ?').bind(token).first<PackRow>()
-  return row ? { row: { id: row.event_id, owner: row.owner }, pack: toPack(row) } : null
+  // The RSVP page's link lives in the same table but opens nothing here (see rsvp.ts).
+  return row && KINDS.has(toPack(row).audience.kind) ? { row: { id: row.event_id, owner: row.owner }, pack: toPack(row) } : null
 }
 
 const clean = (body: { audience?: Partial<PackAudience>; opts?: Partial<PackOptions> }) => {
@@ -33,7 +34,7 @@ export const listPacks = async (req: Request, env: AppEnv, id: string) => {
   const u = await requireUser(req, env)
   await ownEvent(env, id, u.id)
   const { results } = await env.DB.prepare('SELECT * FROM packs WHERE event_id = ? ORDER BY created_at').bind(id).all<PackRow>()
-  return json(results.map(toPack))
+  return json(results.map(toPack).filter((p) => KINDS.has(p.audience.kind)))
 }
 
 /** Create a pack, or update the one this audience already has (one link per audience, so it never changes). */

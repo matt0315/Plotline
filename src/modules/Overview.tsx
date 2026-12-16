@@ -1,10 +1,11 @@
-import { ArrowRight, CalendarDays, CheckCircle2, MapPin, Clock, Users, Wallet, Store, HardHat, FileCheck2, LayoutGrid } from 'lucide-react'
+import { ArrowRight, CalendarDays, CheckCircle2, MapPin, Clock, Users, Wallet, Store, HardHat, FileCheck2, LayoutGrid, ListChecks } from 'lucide-react'
 import { useEvent, update, useMoney } from '../store/event'
 import { useUI } from '../store/ui'
 import { usePlan } from '../store/plans'
 import { budgetTotals, loadList, nextSteps, runSheet, seatingStats } from '../lib/derived'
 import { EVENT_TEMPLATES } from '../data/eventTemplates'
 import { daysUntil, fmt12 } from '../lib/time'
+import { dueDate, dueLabel, sortTasks, taskCounts, today } from '../lib/tasks'
 import { eventLength, openPositions, relLabel } from '../lib/roster'
 import { StaticPlan } from './Layout/render'
 import { VenueSearch } from '../components/VenueSearch'
@@ -44,6 +45,8 @@ export const Overview = () => {
   const live = d.suppliers.filter((s) => s.status !== 'declined').length
   const rsvp = { yes: d.guests.filter((g) => g.rsvp === 'yes').length, no: d.guests.filter((g) => g.rsvp === 'no').length, pending: d.guests.filter((g) => g.rsvp === 'pending' || g.rsvp === 'maybe').length }
   const load = loadList(d)
+  const todo = taskCounts(d)
+  const upcoming = sortTasks((d.tasks ?? []).filter((t) => !t.done), d.date).slice(0, 5)
 
   return (
     <div className={readOnly ? 'pointer-events-none' : ''}>
@@ -142,6 +145,35 @@ export const Overview = () => {
             )}
           </div>
         </button>
+
+        <Card title="Checklist" icon={<ListChecks size={16} />} onOpen={() => go('tasks')}>
+          {todo.total ? (
+            <>
+              <div className="mb-3 space-y-1">
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>{todo.overdue ? <span className="text-red-600">{todo.overdue} overdue</span> : 'Done'}</span>
+                  <span className="tabular-nums">
+                    {todo.done} / {todo.total}
+                  </span>
+                </div>
+                <Bar value={todo.done} max={todo.total} tone={todo.done === todo.total ? 'green' : 'brand'} />
+              </div>
+              <ul className="space-y-1">
+                {upcoming.map((t) => {
+                  const due = dueDate(t, d.date)
+                  return (
+                    <li key={t.id} className="flex justify-between gap-2 text-sm">
+                      <span className="truncate text-slate-600">{t.title || 'Untitled task'}</span>
+                      {due && <span className={`shrink-0 text-xs leading-5 ${due < today() ? 'text-red-600' : 'text-slate-400'}`}>{dueLabel(due)}</span>}
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
+          ) : (
+            <p className="text-sm text-slate-400">What needs doing, by when, and who’s doing it</p>
+          )}
+        </Card>
 
         <Card title="Guests" icon={<Users size={16} />} onOpen={() => go('guests')}>
           <div className="grid grid-cols-3 gap-2">

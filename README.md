@@ -12,10 +12,20 @@ Built as a faster, simpler competitor to GoodEvent. GoodEvent sells seven separa
 | Set crew call times and rates | Calls go on the run sheet; hours × rate goes into the budget |
 | Place tables, bars, marquees | The load list counts them |
 | Crew fill a form on a share link | The response lands in Docs on your next open |
+| A guest replies on the RSVP page | Their RSVP, meal, allergies and access needs fill in on the guest list |
+| The client edits their page | Guests, ticked-off tasks and mood board photos join your plan |
+| Move the event date | Every checklist due date moves with it |
 
 ## What's in it
 
 - **30-second onboarding.** Pick event type, headcount, date and venue. It generates a correctly spaced floor plan, a timed run sheet, a budget with typical costs in your currency (picked from your locale), a supplier checklist linked to the budget, forms and crew call times.
+- **Checklist.** A list for each event type, with due dates counted back from the event and squeezed into the time left. Tasks go to you, the client, a supplier or crew, and can be private.
+  - **Email reminders (Pro):** at about 8 am in the organiser's time zone, a week before, the day before and three days late. One digest per person, replies go to the organiser, and each has a stop link.
+- **RSVP page (Pro).** One link or QR code for every guest. They find their name and reply for their party, with meals, allergies, access needs and sub-events. Can be opened to people not on the list.
+- **Sub-events.** Rehearsal dinners, brunches and so on, each with its own guest list and replies.
+- **Client's page (Pro).** The client edits the guest list, adds to the mood board and ticks off tasks, and sees only the sections switched on.
+- **Templates.** Save a checklist, run sheet, budget or floor plan and use it in the next event.
+- **Mood board.** Up to 24 photos, a palette pulled from any of them, and style notes.
 - **Floor plan.** A library of 180 items at real size: tables, seating, AV and lighting, bars and catering, décor, facilities, barriers, games and vehicles. Search it by name or use. Rotate, resize, snap, align, measure, lock, and use layers. Chairs are drawn around tables. It flags walkways under 0.915 m (36 in) and anything blocking a fire exit.
   - **Trestles join up** into long tables: drag one onto another's end, or tap "Add a trestle to the run".
   - **Your kit:** add your own items at their real size, and set what you own and what each item costs to hire. The load list shows what you're short, and a budget line follows the plan's kit cost.
@@ -37,7 +47,8 @@ Built as a faster, simpler competitor to GoodEvent. GoodEvent sells seven separa
   - **Capacity by area:** say what a zone is for (standing crowd, seated, picnic, queue, camping, parking) and it shows how many people, pitches or cars it holds. What's next warns when crowd areas hold fewer than you expect.
   - **Rows, notes and arrows:** repeat a stall or toilet block in a numbered row, add notes to any item, drop text notes, and draw flow arrows.
   - **Whose spot:** link an item to a supplier and their pack shows where they set up.
-- **Guests.** Paste a list or import a CSV. Columns are matched automatically and shown for checking first, unknown ones go to notes, and importing again updates people already listed. Track side, group, RSVP, meal choice, dietary needs and allergies, access and seating needs, and plus-ones. Seat guests by dragging, or auto-seat by group.
+- **Guests.** Paste a list, or import an Excel workbook (read in the browser by `src/modules/Guests/xlsx.ts`) or a CSV. Columns are matched automatically and shown for checking first, unknown ones go to notes, and importing again updates people already listed. Track side, group, RSVP, meal choice, dietary needs and allergies, access and seating needs, and plus-ones. Seat guests by dragging, or auto-seat by group.
+- **Meal colours.** Colour the chairs by what's being served, with a key and totals, on screen and in the floor plan PDF.
 - **Table plan designer.** Print a guest-facing seating plan with a live preview:
   - Layouts: "find your seat" A–Z board, by table, table cards (one or two per page), or a caterer sheet with meals, allergies, access needs and totals.
   - Six font styles built from embedded Google Fonts (Playfair, Cormorant, Great Vibes and more), or pick the heading and name fonts and an accent colour yourself.
@@ -64,7 +75,7 @@ Built as a faster, simpler competitor to GoodEvent. GoodEvent sells seven separa
 **One price: $39/month USD.** Everything is included, with no per-seat fees.
 
 - **Free:** one event, stored in the browser, watermarked exports. DXF, PDF and image import all work, because they're parsed in the browser.
-- **Pro ($39/mo):** unlimited events, cloud sync, live share links and crew form links, clean exports, DWG conversion, and publishing to the venue library.
+- **Pro ($39/mo):** unlimited events, cloud sync, live share links and crew form links, RSVP pages, the client's page, email reminders, clean exports, DWG conversion, and publishing to the venue library.
 - **Venues:** free to upload. Premium venue listings are planned as a later revenue line.
 
 Unit economics at $39: Stripe takes about $1.43 and infrastructure a few cents, so each user contributes about **$37.40**. Fixed cost is the **Cloudflare Workers Paid plan at $5/mo**, which includes the database, file storage and 3,000 sign-in emails a month, plus your domain. **Break-even is 1 customer.** Satellite tiles from ArcGIS are free up to 2M a month, then $0.15 per 1,000.
@@ -78,7 +89,7 @@ Backend, all on **Cloudflare**:
 - **Workers** serve the app and the `/api` routes (`worker/`).
 - **D1** holds accounts, sessions, event metadata, venue plans and pending crew responses (`migrations/`).
 - **R2** holds event documents and venue drawings.
-- **Email Service** sends magic-link sign-in emails.
+- **Email Service** sends magic-link sign-in emails and checklist reminders. An hourly Cron Trigger (`worker/reminders.ts`) finds events where it's 8 am. Test it locally with `curl localhost:5173/cdn-cgi/handler/scheduled`.
 - **Stripe** (Checkout and Customer Portal) handles billing. **CloudConvert** handles DWG conversion.
 
 How it's put together:
@@ -95,6 +106,9 @@ Security notes:
 - Mutating requests from another origin are rejected.
 - Share tokens are 192-bit random values.
 - Crew responses go to a holding table rather than into the event, so an organiser's autosave can never overwrite one.
+- **Changes from links** (RSVPs, the client's edits, ticked tasks) go into the `changes` table in order. The organiser's app merges everything after the last one its copy has (`EventDoc.inbox`), and the Worker lays unmerged ones over whatever it sends out. Both use `src/lib/changes.ts`. The Worker rebuilds each change from only the fields that link may touch. Merged rows are pruned after 30 days.
+- The RSVP page never sends the guest list. A search needs a full name, returns only names, and is limited to 30 tries a minute per address (`LIMITER`).
+- Task titles and event names in reminder emails can't contain working links, so the emails can't be used for phishing.
 
 ## Run it locally
 

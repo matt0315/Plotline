@@ -1,10 +1,8 @@
 import { ensureRefCode, creditReferral, REF_RE } from './referral'
-import { type AppEnv, HttpError, createSession, currentUser, endSession, isDev, json, newId, origin, randomToken, readJson, sessionCookie, sha256 } from './lib'
+import { type AppEnv, HttpError, createSession, currentUser, endSession, escapeHtml, isDev, json, newId, origin, randomToken, readJson, sessionCookie, sha256 } from './lib'
 
 const LINK_MINUTES = 20
 const MAX_LINKS_PER_15_MIN = 5
-
-const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** POST { email } — emails a one-time sign-in link. */
 export const startSignIn = async (req: Request, env: AppEnv) => {

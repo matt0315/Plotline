@@ -31,7 +31,7 @@ export const FillPanel = () => {
   const setO = (p: Partial<typeof o>) => set({ fillOpts: { ...o, ...p } })
 
   return (
-    <div className="absolute inset-x-3 bottom-16 z-20 mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-3 shadow-xl sm:bottom-4">
+    <div className="absolute inset-x-3 bottom-16 z-20 mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-3 shadow-xl @3xl:bottom-4">
       <div className="mb-2 flex items-center gap-2 text-sm">
         <LayoutGrid size={16} className="text-brand-600" />
         <span className="flex-1 font-semibold">

@@ -10,6 +10,9 @@ import ReferralDialog from './Referral'
 
 const PRO_FEATURES = [
   'Unlimited events',
+  'An RSVP page that fills in your guest list',
+  'A page where your client can edit and tick off tasks',
+  'Email reminders for everyone’s tasks',
   'Sync across devices, backed up',
   'Live share links for clients and crew',
   'Clean PDF exports — no watermark',
@@ -170,11 +173,11 @@ export const AccountMenu = () => {
 
   return (
     <div ref={ref} className="relative">
-      <button onClick={() => setOpen(!open)} className="flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white pr-2.5 pl-1 text-xs font-medium hover:bg-slate-50">
+      <button onClick={() => setOpen(!open)} className="flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white pr-2.5 pl-1 text-xs font-medium hover:bg-slate-50 max-sm:pr-1">
         <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold ${isPro ? 'bg-brand-600 text-white' : 'bg-slate-200 text-slate-600'}`}>
           {user?.email?.[0]?.toUpperCase() ?? (isPro ? <Crown size={12} /> : '?')}
         </span>
-        {isPro ? 'Pro' : 'Free'}
+        <span className="max-sm:sr-only">{isPro ? 'Pro' : 'Free'}</span>
       </button>
       {open && (
         <div className="absolute right-0 z-[1100] mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl">

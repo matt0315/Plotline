@@ -130,8 +130,9 @@ export interface Sheet {
   head: number
 }
 
-export const readSheet = (text: string): Sheet => {
-  const rows = readTable(text)
+export const readSheet = (text: string): Sheet => sheetOf(readTable(text))
+
+export const sheetOf = (rows: string[][]): Sheet => {
   // A title line or two above the headings is common in exported lists.
   const head = rows.slice(0, 5).findIndex((r) => r.some((c) => NAME.test(c.trim()) || FIRST.test(c.trim())))
   return { rows, head: head > 0 && rows.slice(0, head).some((r) => r.filter(Boolean).length > 1) ? -1 : head }
@@ -240,4 +241,10 @@ export const decodeFile = async (f: File) => {
   } catch {
     return new TextDecoder('windows-1252').decode(bytes)
   }
+}
+
+/** The sheet most likely to be the guest list: one with a name heading, else the fullest. */
+export const pickSheet = (sheets: { name: string; rows: string[][] }[]) => {
+  const full = sheets.filter((s) => s.rows.length)
+  return full.find((s) => sheetOf(s.rows).head >= 0) ?? full.sort((a, b) => b.rows.length - a.rows.length)[0]
 }

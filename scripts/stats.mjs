@@ -49,6 +49,16 @@ const LABEL = {
   export_csv: 'Load list spreadsheet',
   signin_start: 'Sign-in started',
   upgrade_click: 'Upgrade clicked',
+  rsvp_page: 'RSVP page made',
+  rsvp_view: 'RSVP page opened',
+  rsvp_reply: 'RSVP sent',
+  client_view: 'Client page opened',
+  checklist: 'Checklist started from our list',
+  reminders_on: 'Reminders switched on',
+  template_saved: 'Template saved',
+  template_used: 'Template used',
+  mood_photo: 'Mood board photo added',
+  meal_colors: 'Meal colours shown',
 }
 try {
   const since = `date('now','-${DAYS} days')`

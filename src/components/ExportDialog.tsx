@@ -9,15 +9,15 @@ import { exportLoadCsv } from '../lib/loadCsv'
 import { Button, Modal, toast } from './ui'
 import { startCheckout } from './Account'
 
-const ORDER: Section[] = ['cover', 'layout', 'site', 'seating', 'run', 'suppliers', 'crew', 'budget', 'guests', 'load', 'placecards']
+const ORDER: Section[] = ['cover', 'layout', 'site', 'seating', 'run', 'tasks', 'suppliers', 'crew', 'budget', 'guests', 'load', 'placecards']
 
 export default function ExportDialog() {
   const d = useEvent((s) => s.doc)!
   const isPro = useAccount((s) => s.isPro)
   const close = () => useUI.getState().set({ exportOpen: false })
   const available = (s: Section) =>
-    s === 'site' ? d.site.items.length + d.site.zones.length > 0 : s === 'seating' || s === 'placecards' ? d.guests.some((g) => g.seat) : s === 'guests' ? d.guests.length > 0 : s === 'crew' ? d.shifts.length > 0 || d.crew.length > 0 : s === 'suppliers' ? d.suppliers.length > 0 : s === 'budget' ? d.budget.length > 0 : true
-  const [picked, setPicked] = useState<Set<Section>>(new Set(ORDER.filter((s) => available(s) && s !== 'placecards' && s !== 'guests')))
+    s === 'site' ? d.site.items.length + d.site.zones.length > 0 : s === 'seating' || s === 'placecards' ? d.guests.some((g) => g.seat) : s === 'guests' ? d.guests.length > 0 : s === 'crew' ? d.shifts.length > 0 || d.crew.length > 0 : s === 'suppliers' ? d.suppliers.length > 0 : s === 'budget' ? d.budget.length > 0 : s === 'tasks' ? !!d.tasks?.some((t) => !t.private) : true
+  const [picked, setPicked] = useState<Set<Section>>(new Set(ORDER.filter((s) => available(s) && s !== 'placecards' && s !== 'guests' && s !== 'tasks')))
   const [busy, setBusy] = useState(false)
 
   const go = async () => {

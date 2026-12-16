@@ -2,7 +2,8 @@ import type { BudgetLine, CrewMember, EventDoc, EventType, LayoutItem, SiteItem,
 import { convert } from '../lib/money'
 import { SCHEMA_VERSION } from '../types/event'
 import { uid } from '../lib/id'
-import { addMinutes } from '../lib/time'
+import { addMinutes, daysUntil } from '../lib/time'
+import { starterTasks } from '../data/checklists'
 import { FURNITURE_BY_KEY } from '../data/furniture'
 import { SITE_ASSETS } from '../data/siteAssets'
 import { EVENT_TEMPLATES } from '../data/eventTemplates'
@@ -435,6 +436,7 @@ export const generateEvent = (input: GenerateInput): EventDoc => {
       notes: '',
       phase,
     })),
+    tasks: starterTasks(input.type, daysUntil(input.date)),
     suppliers,
     budget,
     docs: t.docs.map((key) => {

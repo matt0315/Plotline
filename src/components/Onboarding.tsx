@@ -41,7 +41,8 @@ const WHAT_YOU_GET = [
   'Floor plan with tables spaced for service and access',
   'Run sheet with every beat of the day, timed',
   'A budget with typical costs for your size, in your currency',
-  'Supplier checklist linked to the budget',
+  'A checklist with due dates counted back from the day',
+  'Supplier list linked to the budget',
   'Safety docs and crew call times',
 ]
 

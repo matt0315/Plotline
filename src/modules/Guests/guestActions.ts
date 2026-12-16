@@ -1,4 +1,4 @@
-import { doc, update } from '../../store/event'
+import { doc, update, useEvent } from '../../store/event'
 import { isSeating, seatsLocal, seatsWorld } from '../../lib/geometry'
 import { seatKey } from '../../lib/derived'
 import { track } from '../../lib/track'
@@ -21,6 +21,8 @@ export const importGuests = (list: Imported[], updateExisting: boolean) => {
   const label = (s: string) => s.trim().toLowerCase()
   // "1", "Table 1" and "Head table" all find "Table 1 · Head table".
   const tableFor = (want: string) => d.layout.items.find((i) => free.has(i.id) && [label(i.label), ...label(i.label).split(' · ')].some((l) => l === label(want) || l === `table ${label(want)}`))
+  // The client doesn't do the seating, so their table column is passed on as a note.
+  const seating = !useEvent.getState().readOnly
   let added = 0
   let updated = 0
   let unseated = 0
@@ -43,7 +45,7 @@ export const importGuests = (list: Imported[], updateExisting: boolean) => {
       }
       if (g.rsvp === 'no') delete g.seat
       if (!table || g.seat || g.rsvp === 'no') continue
-      const t = tableFor(table)
+      const t = seating ? tableFor(table) : undefined
       const seat = t && [...free.get(t.id)!][0]
       if (t && seat != null) {
         g.seat = { itemId: t.id, index: seat }

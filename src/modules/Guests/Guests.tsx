@@ -1,23 +1,19 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Upload, ClipboardPaste, Trash2, UserPlus, Search, Users, Download, Wand2, Armchair, StickyNote } from 'lucide-react'
-import type { Guest, Rsvp } from '../../types/event'
-import { useEvent, update } from '../../store/event'
+import { Plus, Upload, ClipboardPaste, Trash2, UserPlus, Search, Users, Download, Wand2, Armchair, StickyNote, MailCheck, CalendarPlus, Loader2 } from 'lucide-react'
+import type { Guest, Rsvp, SubEvent } from '../../types/event'
+import { useCanEdit, useEvent, update } from '../../store/event'
 import { useUI } from '../../store/ui'
 import { isSeating, seatsLocal } from '../../lib/geometry'
 import { mealCounts, seatingStats } from '../../lib/derived'
 import { download, slug } from '../../lib/share'
 import { autoSeat, importGuests, newGuest, seatGuest } from './guestActions'
-import { buildGuests, columnsOf, decodeFile, isPlainList, matchColumns, readSheet, type Sheet } from './importGuests'
+import { buildGuests, columnsOf, decodeFile, isPlainList, matchColumns, pickSheet, readSheet, sheetOf, type Sheet } from './importGuests'
 import { ImportGuests } from './ImportDialog'
+import { RsvpDialog } from './RsvpDialog'
+import { SubEventsDialog } from './SubEvents'
+import { PartList } from './PartList'
+import { RSVPS, RSVP_TEXT } from './rsvpOptions'
 import { Button, Cell, Empty, IconButton, Modal, PageHeader, Select, toast, focusSoon } from '../../components/ui'
-
-const RSVP_TEXT: Record<Rsvp, string> = { yes: 'text-emerald-700 font-medium', no: 'text-red-600', maybe: 'text-amber-700', pending: 'text-slate-500' }
-const RSVPS: { value: Rsvp; label: string }[] = [
-  { value: 'pending', label: 'Pending' },
-  { value: 'yes', label: 'Attending' },
-  { value: 'maybe', label: 'Maybe' },
-  { value: 'no', label: 'Declined' },
-]
 
 const NEEDS = ['Wheelchair space', 'High chair', 'Booster seat', 'Step-free access', 'Near the exit', 'Near the toilets', 'Hearing loop', 'Service animal']
 
@@ -29,16 +25,18 @@ const edit = (id: string, field: keyof Guest, value: string) =>
     if (g) (g as unknown as Record<string, string>)[field] = value
   }, `guest-${field}-${id}`)
 
-const toCsv = (guests: Guest[], tableName: (id: string) => string) => {
+const toCsv = (guests: Guest[], parts: SubEvent[], tableName: (id: string) => string) => {
   const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
-  const rows = [['Name', 'Side', 'Group', 'RSVP', 'Meal', 'Dietary & allergies', 'Access & seating needs', 'Email', 'Phone', 'Table', 'Notes']]
-  for (const g of guests) rows.push([g.name, g.side ?? '', g.group, g.rsvp, g.meal ?? '', g.dietary, g.needs ?? '', g.email, g.phone, g.seat ? tableName(g.seat.itemId) : '', g.notes])
+  const rows = [['Name', 'Side', 'Group', 'RSVP', 'Meal', 'Dietary & allergies', 'Access & seating needs', 'Email', 'Phone', 'Table', 'Notes', ...parts.map((p) => p.name || 'Other event')]]
+  for (const g of guests) rows.push([g.name, g.side ?? '', g.group, g.rsvp, g.meal ?? '', g.dietary, g.needs ?? '', g.email, g.phone, g.seat ? tableName(g.seat.itemId) : '', g.notes, ...parts.map((p) => g.parts?.[p.id] ?? 'not invited')])
   return rows.map((r) => r.map(esc).join(',')).join('\n')
 }
 
 export default function Guests() {
   const d = useEvent((s) => s.doc)!
-  const readOnly = useEvent((s) => s.readOnly)
+  /** The organiser, as opposed to their client working from a link. */
+  const owner = !useEvent((s) => s.readOnly)
+  const readOnly = !useCanEdit('guests')
   const focusId = useUI((s) => s.focusId)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -46,6 +44,11 @@ export default function Guests() {
   const [pasted, setPasted] = useState('')
   const [details, setDetails] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Sheet | null>(null)
+  const [rsvpOpen, setRsvpOpen] = useState(false)
+  const [partsOpen, setPartsOpen] = useState(false)
+  const [partId, setPartId] = useState<string | null>(null)
+  const [reading, setReading] = useState(false)
+  const part = d.parts?.find((p) => p.id === partId)
   const file = useRef<HTMLInputElement>(null)
   const st = seatingStats(d)
 
@@ -73,8 +76,9 @@ export default function Guests() {
     focusSoon(`#row-${g.id} input`)
   }
 
-  const importText = (text: string) => {
-    const s = readSheet(text)
+  const importText = (text: string) => importSheet(readSheet(text))
+
+  const importSheet = (s: Sheet) => {
     const cols = columnsOf(s)
     const map = matchColumns(cols, s.head >= 0)
     if (!cols.length) return toast('No names found')
@@ -82,6 +86,25 @@ export default function Guests() {
     if (!isPlainList(s, map) || d.guests.length) return setSheet(s)
     const { added } = importGuests(buildGuests(cols, map).list, false)
     toast(`Added ${added} guest${added === 1 ? '' : 's'}`)
+  }
+
+  const importFile = async (f: File) => {
+    if (/\.(xls|numbers|ods)$/i.test(f.name)) return toast('Save it as an Excel workbook (.xlsx) or CSV first, then import that')
+    if (!/\.xlsx$/i.test(f.name)) return importText(await decodeFile(f))
+    setReading(true)
+    try {
+      const { readXlsx } = await import('./xlsx')
+      const sheets = await readXlsx(await f.arrayBuffer())
+      const s = pickSheet(sheets)
+      if (!s) return toast('That spreadsheet is empty')
+      if (sheets.filter((x) => x.rows.length).length > 1) toast(`Reading the sheet “${s.name}”`)
+      importSheet(sheetOf(s.rows))
+    } catch (e) {
+      console.warn('xlsx', e)
+      toast('Couldn’t read that file. If it has a password, remove it, or save it as CSV')
+    } finally {
+      setReading(false)
+    }
   }
 
   const meals = mealCounts(d.guests)
@@ -114,14 +137,26 @@ export default function Guests() {
         actions={
           !readOnly && (
             <>
-              <Button onClick={() => download(new Blob(['\ufeff', toCsv(d.guests, tableName)], { type: 'text/csv;charset=utf-8' }), `${slug(d.name)}-guests.csv`)} disabled={!d.guests.length}>
+              {owner && (
+                <Button onClick={() => setRsvpOpen(true)}>
+                  <MailCheck size={16} /> RSVP page
+                </Button>
+              )}
+              {owner && (
+                <Button onClick={() => setPartsOpen(true)}>
+                  <CalendarPlus size={16} /> Other events
+                </Button>
+              )}
+              <Button onClick={() => download(new Blob(['\ufeff', toCsv(d.guests, d.parts ?? [], tableName)], { type: 'text/csv;charset=utf-8' }), `${slug(d.name)}-guests.csv`)} disabled={!d.guests.length}>
                 <Download size={16} /> CSV
               </Button>
-              <Button onClick={() => useUI.getState().set({ tablePlanOpen: true })} disabled={!st.seated}>
-                <Armchair size={16} /> Table plan
-              </Button>
-              <Button onClick={() => file.current?.click()}>
-                <Upload size={16} /> Import
+              {owner && (
+                <Button onClick={() => useUI.getState().set({ tablePlanOpen: true })} disabled={!st.seated}>
+                  <Armchair size={16} /> Table plan
+                </Button>
+              )}
+              <Button onClick={() => file.current?.click()} disabled={reading}>
+                {reading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />} Import
               </Button>
               <Button onClick={() => setPaste(true)}>
                 <ClipboardPaste size={16} /> Paste list
@@ -137,20 +172,32 @@ export default function Guests() {
         ref={file}
         type="file"
         hidden
-        accept=".csv,.txt,text/csv,text/plain"
+        accept=".xlsx,.csv,.txt,.xls,.numbers,.ods,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         onChange={async (e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) importText(await decodeFile(f))
+          if (f) await importFile(f)
         }}
       />
 
-      {d.guests.length === 0 ? (
+      {!!d.parts?.length && d.guests.length > 0 && (
+        <div className="mb-4 flex gap-1 overflow-x-auto border-b border-slate-200">
+          {[{ id: null as string | null, name: 'Main event', n: d.guests.length }, ...d.parts.map((p) => ({ id: p.id as string | null, name: p.name || 'Unnamed event', n: d.guests.filter((g) => g.parts?.[p.id]).length }))].map((p) => (
+            <button key={p.id ?? 'main'} onClick={() => setPartId(p.id)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap ${(part?.id ?? null) === p.id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              {p.name} <span className="font-normal text-slate-400">{p.n}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {part && d.guests.length > 0 ? (
+        <PartList key={part.id} part={part} guests={d.guests} may={!readOnly} />
+      ) : d.guests.length === 0 ? (
         <div className="card">
           <Empty
             icon={<Users />}
             title="Add your guest list"
-            body="Paste names from a spreadsheet or email, one per line. Or import a CSV with meal choices, allergies, bride’s or groom’s side and wheelchair or high chair needs. You check each column before it’s added."
+            body="Paste names from a spreadsheet or email, one per line. Or import an Excel or CSV file with meal choices, allergies, bride’s or groom’s side and wheelchair or high chair needs. You check each column before it’s added."
             action={
               !readOnly && (
                 <div className="flex gap-2">
@@ -173,13 +220,13 @@ export default function Guests() {
               <input className="input pl-9" placeholder="Search guests" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             <div className="flex flex-wrap gap-1">
-              {(['all', 'yes', 'pending', 'maybe', 'no', 'unseated'] as Filter[]).map((f) => (
+              {(['all', 'yes', 'pending', 'maybe', 'no', ...(owner ? ['unseated'] : [])] as Filter[]).map((f) => (
                 <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-3 py-1 text-xs font-medium ${filter === f ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'}`}>
                   {f === 'all' ? 'All' : f === 'yes' ? 'Attending' : f === 'no' ? 'Declined' : f === 'unseated' ? 'Not seated' : f[0].toUpperCase() + f.slice(1)} · {counts[f]}
                 </button>
               ))}
             </div>
-            {st.unseated > 0 && tables.length > 0 && !readOnly && (
+            {st.unseated > 0 && tables.length > 0 && owner && (
               <Button
                 size="sm"
                 className="ml-auto"
@@ -204,7 +251,7 @@ export default function Guests() {
             ))}
           </datalist>
           <datalist id="meals">
-            {meals.list.map(([m]) => (
+            {[...new Set([...(d.rsvp?.meals ?? []), ...meals.list.map(([m]) => m)])].map((m) => (
               <option key={m} value={m} />
             ))}
           </datalist>
@@ -271,7 +318,7 @@ export default function Guests() {
                       <Cell value={g.email} placeholder="—" type="email" onChange={(v) => edit(g.id, 'email', v)} />
                     </td>
                     <td className="px-1">
-                      <select
+                      {!owner ? <span className="block truncate px-2 text-slate-500">{g.seat ? tableName(g.seat.itemId) : '—'}</span> : <select
                         className="cell cursor-pointer"
                         value={g.seat?.itemId ?? ''}
                         disabled={g.rsvp === 'no'}
@@ -293,15 +340,15 @@ export default function Guests() {
                             </option>
                           )
                         })}
-                      </select>
+                      </select>}
                     </td>
                     <td className="px-1">
                       <div className="flex justify-end">
                         <IconButton
-                          title={g.notes ? `Notes: ${g.notes}` : 'Phone and notes'}
+                          title={g.reply?.message ? `They wrote: ${g.reply.message}` : g.notes ? `Notes: ${g.notes}` : 'Phone and notes'}
                           aria-label={`Phone and notes for ${g.name || 'guest'}`}
                           active={details === g.id}
-                          className={g.notes ? 'text-amber-600' : 'opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100'}
+                          className={g.notes || g.reply?.message ? 'text-amber-600' : 'opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100'}
                           onClick={() => setDetails(details === g.id ? null : g.id)}
                         >
                           <StickyNote size={15} />
@@ -312,9 +359,9 @@ export default function Guests() {
                             <UserPlus size={15} />
                           </IconButton>
                         )}
-                        <IconButton title="Remove" onClick={() => update((x) => void (x.guests = x.guests.filter((y) => y.id !== g.id)))}>
+                        {(owner || g.from === 'client') && <IconButton title="Remove" onClick={() => update((x) => void (x.guests = x.guests.filter((y) => y.id !== g.id)))}>
                           <Trash2 size={15} />
-                        </IconButton>
+                        </IconButton>}
                         </div>
                       </div>
                     </td>
@@ -327,11 +374,17 @@ export default function Guests() {
                             Phone
                             <input className="input mt-1" type="tel" value={g.phone} onChange={(e) => edit(g.id, 'phone', e.target.value)} />
                           </label>
-                          <label className="flex-1 text-xs text-slate-500">
+                          {owner && <label className="flex-1 text-xs text-slate-500">
                             Notes
                             <textarea className="input mt-1 h-16" value={g.notes} onChange={(e) => edit(g.id, 'notes', e.target.value)} />
-                          </label>
+                          </label>}
                         </div>
+                        {g.reply && (
+                          <p className="mt-2 max-w-2xl text-xs text-slate-500">
+                            Replied on the RSVP page, {new Date(g.reply.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                            {g.reply.message && <span className="mt-0.5 block text-sm whitespace-pre-wrap text-slate-700">“{g.reply.message}”</span>}
+                          </p>
+                        )}
                       </td>
                     </tr>
                   )}
@@ -349,6 +402,23 @@ export default function Guests() {
         </>
       )}
 
+      {rsvpOpen && (
+        <RsvpDialog
+          onClose={() => setRsvpOpen(false)}
+          onParts={() => {
+            setRsvpOpen(false)
+            setPartsOpen(true)
+          }}
+        />
+      )}
+      {partsOpen && (
+        <SubEventsDialog
+          onClose={(id) => {
+            setPartsOpen(false)
+            if (id) setPartId(id)
+          }}
+        />
+      )}
       {sheet && <ImportGuests sheet={sheet} onClose={() => setSheet(null)} />}
 
       <Modal

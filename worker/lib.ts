@@ -123,3 +123,12 @@ export const readJson = async <T>(req: Request, maxBytes = 1_000_000): Promise<T
     throw new HttpError(400, 'Invalid JSON')
   }
 }
+
+/** Slow down anyone hammering a public endpoint (guessing names on an RSVP page, say). Counted per address and link. */
+export const limit = async (req: Request, env: AppEnv, key: string) => {
+  const ip = req.headers.get('cf-connecting-ip') ?? 'local'
+  const { success } = await env.LIMITER.limit({ key: `${key}:${ip}` })
+  if (!success) throw new HttpError(429, 'That’s a lot of tries. Wait a minute, then try again')
+}
+
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)

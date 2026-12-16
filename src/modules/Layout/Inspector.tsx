@@ -36,6 +36,7 @@ import { arrangeItems, frameOf, MIN_GAP, PATTERNS, type ArrangeFrame, type Patte
 import { sightlineSummary } from '../../lib/sightlines'
 import { runOf } from '../../lib/runs'
 import { seatMap, seatKey, seatingStats } from '../../lib/derived'
+import { TemplatesButton } from '../../components/Templates'
 import { uid } from '../../lib/id'
 import { STAGE_HEIGHTS, deckDims, isDeckStage, stageKit, stageSize } from '../../lib/staging'
 import { useLayoutView } from './viewStore'
@@ -907,9 +908,12 @@ const Nothing = ({ onImport }: { onImport: () => void }) => {
         <p className="text-xs text-slate-500">
           {d.layout.setup ? 'Each keeps its own walls, tables and seating. Exports and shared links use the one in use.' : 'Movable walls, or a wet-weather plan? Keep several versions of the room and switch between them.'}
         </p>
-        <Button size="sm" onClick={addSetup}>
-          <Copy size={14} /> Copy this into a new setup
-        </Button>
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" onClick={addSetup}>
+            <Copy size={14} /> Copy this into a new setup
+          </Button>
+          <TemplatesButton kind="layout" size="sm" />
+        </div>
       </Section>
 
       <Section
